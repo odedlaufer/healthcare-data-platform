@@ -7,11 +7,13 @@ VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
 SYNTHEA_POPULATION ?= 10000
 SYNTHEA_SEED ?= 20261101
 SYNTHEA_REFERENCE_DATE ?= 20261101
+FHIR_LOAD_LIMIT ?=
+FHIR_LOAD_WORKERS ?= 4
 AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -40,6 +42,9 @@ synthea: ## Generate Hospital A patients (SYNTHEA_POPULATION, SYNTHEA_SEED, SYNT
 	rm -rf data/synthea/hospital_a && mkdir -p data/synthea/hospital_a
 	$(COMPOSE) run --rm --build synthea -c /config/hospital_a.properties -p $(SYNTHEA_POPULATION) -s $(SYNTHEA_SEED) -cs $(SYNTHEA_SEED) -r $(SYNTHEA_REFERENCE_DATE) Massachusetts
 	cd data/synthea/hospital_a/fhir && mv hospitalInformation*.json hospitalInformation.json && mv practitionerInformation*.json practitionerInformation.json
+
+fhir-load: ## Load Synthea bundles into HAPI (FHIR_LOAD_LIMIT=N loads a sample)
+	uv run python -m sources.fhir_load data/synthea/hospital_a/fhir $(if $(FHIR_LOAD_LIMIT),--limit $(FHIR_LOAD_LIMIT)) --workers $(FHIR_LOAD_WORKERS)
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
