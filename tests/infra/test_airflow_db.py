@@ -1,20 +1,20 @@
 """Airflow metadata database: its own database and login role, isolated from healthcare data."""
 
 import os
-from pathlib import Path
 
 import psycopg
 import pytest
 
+from hdp_env import secret
+
 pytestmark = pytest.mark.integration
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 HOST = os.environ.get("HDP_PG_HOST", "127.0.0.1")
 PORT = os.environ.get("HDP_PG_PORT", "45432")
 
 
 def _connect(database: str) -> psycopg.Connection[tuple[object, ...]]:
-    password = (REPO_ROOT / "secrets" / "airflow_db_password").read_text().strip()
+    password = secret("AIRFLOW_DB_PASSWORD")
     return psycopg.connect(
         host=HOST, port=PORT, user="airflow", password=password, dbname=database, autocommit=True
     )

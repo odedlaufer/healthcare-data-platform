@@ -2,7 +2,6 @@
 
 import os
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any, LiteralString
 
 import psycopg
@@ -10,11 +9,11 @@ import pytest
 from psycopg import errors, sql
 from psycopg.rows import TupleRow
 
+from hdp_env import secret
+
 pytestmark = pytest.mark.integration
 
 Conn = psycopg.Connection[TupleRow]
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 ZONE_SCHEMAS = (
     "raw_phi",
@@ -60,7 +59,7 @@ def _dsn() -> str:
     url = os.environ.get("HDP_DATABASE_URL")
     if url:
         return url
-    password = (REPO_ROOT / "secrets" / "postgres_password").read_text().strip()
+    password = secret("POSTGRES_PASSWORD")
     return f"postgresql://hdp_admin:{password}@127.0.0.1:45432/healthcare"
 
 

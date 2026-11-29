@@ -24,7 +24,7 @@ x-airflow: &airflow
     - airflow_fernet_key
     - airflow_api_secret_key
     - airflow_jwt_secret
-    - airflow_admin_passwords
+    - airflow_admin_password
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro
     - airflow-logs:/opt/airflow/logs
@@ -150,7 +150,8 @@ services:
     command:
       - |
         set -euo pipefail
-        install -m 600 /run/secrets/airflow_admin_passwords /tmp/simple_auth_manager_passwords.json
+        umask 077
+        printf '{"admin": "%s"}' "$$(cat /run/secrets/airflow_admin_password)" > /tmp/simple_auth_manager_passwords.json
         exec /entrypoint airflow api-server
     ports:
       - "127.0.0.1:48080:8080"
@@ -265,24 +266,26 @@ services:
     restart: "no"
 
 secrets:
+  # Values come from .env (git-ignored, mode 600), created by `make secrets`. Each is mounted
+  # into the services that need it as a file under /run/secrets, never as an environment value.
   postgres_password:
-    file: ./secrets/postgres_password
+    environment: POSTGRES_PASSWORD
   s3_access_key:
-    file: ./secrets/s3_access_key
+    environment: S3_ACCESS_KEY
   s3_secret_key:
-    file: ./secrets/s3_secret_key
+    environment: S3_SECRET_KEY
   airflow_db_password:
-    file: ./secrets/airflow_db_password
+    environment: AIRFLOW_DB_PASSWORD
   airflow_fernet_key:
-    file: ./secrets/airflow_fernet_key
+    environment: AIRFLOW_FERNET_KEY
   airflow_api_secret_key:
-    file: ./secrets/airflow_api_secret_key
+    environment: AIRFLOW_API_SECRET_KEY
   airflow_jwt_secret:
-    file: ./secrets/airflow_jwt_secret
-  airflow_admin_passwords:
-    file: ./secrets/airflow_admin_passwords.json
+    environment: AIRFLOW_JWT_SECRET
+  airflow_admin_password:
+    environment: AIRFLOW_ADMIN_PASSWORD
   hapi_db_password:
-    file: ./secrets/hapi_db_password
+    environment: HAPI_DB_PASSWORD
 
 volumes:
   pgdata:

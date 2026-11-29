@@ -37,5 +37,6 @@ same as the earlier portfolio projects; every other layer is healthcare-specific
   phase needs runs at once.
 - Every image is pinned to an exact version; images that cannot be pinned by tag are pinned by
   digest.
-- Secrets are Docker secret files created by `make secrets`; no service reads a secret from an
-  environment value (SEC-1).
+- Secrets live only in `.env` (mode 600, git-ignored, blocked from commits by a pre-commit
+  hook), created by `make secrets`. Compose mounts each into the services that need it as a
+  Docker secret file; no service reads a secret from an environment value (SEC-1).

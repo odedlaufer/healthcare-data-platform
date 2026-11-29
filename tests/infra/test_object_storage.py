@@ -5,7 +5,6 @@ import os
 import urllib.error
 import urllib.request
 import uuid
-from pathlib import Path
 
 import boto3
 import pytest
@@ -13,15 +12,12 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from mypy_boto3_s3 import S3Client
 
+from hdp_env import secret
+
 pytestmark = pytest.mark.integration
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 ENDPOINT = os.environ.get("HDP_S3_ENDPOINT", "http://127.0.0.1:48333")
 BUCKET = "landing"
-
-
-def _secret(name: str) -> str:
-    return (REPO_ROOT / "secrets" / name).read_text().strip()
 
 
 def _client(access_key: str, secret_key: str) -> S3Client:
@@ -37,7 +33,7 @@ def _client(access_key: str, secret_key: str) -> S3Client:
 
 @pytest.fixture(scope="module")
 def s3() -> S3Client:
-    return _client(_secret("s3_access_key"), _secret("s3_secret_key"))
+    return _client(secret("S3_ACCESS_KEY"), secret("S3_SECRET_KEY"))
 
 
 def test_pipeline_round_trip_in_landing(s3: S3Client) -> None:
@@ -59,7 +55,7 @@ def test_pipeline_cannot_create_buckets(s3: S3Client) -> None:
 
 
 def test_wrong_secret_is_rejected() -> None:
-    client = _client(_secret("s3_access_key"), "x" * 64)
+    client = _client(secret("S3_ACCESS_KEY"), "x" * 64)
     with pytest.raises(ClientError) as excinfo:
         client.list_objects_v2(Bucket=BUCKET)
     assert excinfo.value.response.get("Error", {}).get("Code") == "SignatureDoesNotMatch"

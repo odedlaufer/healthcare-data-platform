@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-PACKAGES := sources ingest mpi deid adt
+PACKAGES := sources ingest mpi deid adt hdp_env
 COMPOSE := docker compose --profile core --profile airflow --profile fhir
 VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
 SYNTHEA_POPULATION ?= 10000
@@ -20,7 +20,7 @@ install: ## Install locked dependencies and git hooks
 	uv sync --locked
 	GIT_CONFIG_GLOBAL=/dev/null uv run pre-commit install
 
-secrets: ## Create local secrets if missing (never committed)
+secrets: ## Create missing secrets in .env (mode 600, never committed)
 	@sh governance/create_secrets.sh
 
 up: secrets ## Start the core stack, create buckets and apply migrations
@@ -51,7 +51,7 @@ psql: ## Open psql as admin
 	$(COMPOSE) exec postgres sh -c 'PGPASSWORD="$$(cat /run/secrets/postgres_password)" exec psql -U hdp_admin -d healthcare'
 
 vocab: ## Load Athena vocabularies (VOCAB_DIR=data/vocab/<release>)
-	uv run python ohdsi/vocab/load_vocab.py $(VOCAB_DIR)
+	uv run python -m ohdsi.vocab.load_vocab $(VOCAB_DIR)
 
 lint: ## Lint and check formatting (ruff)
 	uv run ruff check .
