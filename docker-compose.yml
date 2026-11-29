@@ -238,6 +238,8 @@ services:
       hapi.fhir.bulk_export_enabled: "true"
       hapi.fhir.cr.enabled: "false"
       hapi.fhir.mdm_enabled: "false"
+      # Storage: no version history, so a reload overwrites instead of adding versions.
+      hapi.fhir.resource_dbhistory_enabled: "false"
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
     secrets:
       - source: hapi_db_password
