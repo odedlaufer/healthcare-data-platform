@@ -6,14 +6,14 @@ import os
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 from typing import Any
 
 import pytest
 
+from hdp_env import secret
+
 pytestmark = pytest.mark.airflow
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 BASE_URL = os.environ.get("HDP_AIRFLOW_URL", "http://127.0.0.1:48080")
 SMOKE_DAG = "hdp_smoke"
 COMPONENTS = ("metadatabase", "scheduler", "triggerer", "dag_processor")
@@ -33,8 +33,8 @@ def _request(path: str, method: str = "GET", body: Any = None, token: str | None
 
 @pytest.fixture(scope="module")
 def token() -> str:
-    passwords = json.loads((REPO_ROOT / "secrets" / "airflow_admin_passwords.json").read_text())
-    result = _request("/auth/token", "POST", {"username": "admin", "password": passwords["admin"]})
+    password = secret("AIRFLOW_ADMIN_PASSWORD")
+    result = _request("/auth/token", "POST", {"username": "admin", "password": password})
     return str(result["access_token"])
 
 
