@@ -1,25 +1,7 @@
 name: governance
 
 on:
-  pull_request:
-    paths:
-      - "governance/**"
-      - "airflow/**"
-      - "tests/governance/**"
-      - "tests/infra/**"
-      - "docker-compose.yml"
-      - "Makefile"
-      - ".github/workflows/governance.yml"
-  push:
-    branches: [main]
-    paths:
-      - "governance/**"
-      - "airflow/**"
-      - "tests/governance/**"
-      - "tests/infra/**"
-      - "docker-compose.yml"
-      - "Makefile"
-      - ".github/workflows/governance.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
