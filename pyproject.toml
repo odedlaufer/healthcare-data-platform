@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Governed healthcare data platform: FHIR -> patient matching -> de-identification -> OMOP CDM 5.4"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "httpx>=0.29.0",
     "psycopg[binary]>=3.3.9",
 ]
 
