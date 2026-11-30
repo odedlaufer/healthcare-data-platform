@@ -74,8 +74,9 @@ clinic-b: up fhir-up ## Generate Clinic B from Hospital A in HAPI and load its g
 	rm -rf data/synthea/clinic_b_unique
 	uv run python -m sources.clinic_b.load_truth data/clinic_b/truth_patient_links.csv
 
-plant-phi: fhir-up ## Plant PHI into a sample of Hospital A notes in HAPI and write the truth (FR-SRC4)
+plant-phi: up fhir-up ## Plant PHI into a sample of Hospital A notes in HAPI and load the truth (FR-SRC4)
 	uv run python -m sources.phi --out data/phi/truth_injected_phi.csv --sample-rate $(PHI_SAMPLE_RATE) --seed $(PHI_SEED) --as-of $(SYNTHEA_REFERENCE_DATE)
+	uv run python -m sources.phi.load_truth data/phi/truth_injected_phi.csv
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
