@@ -263,7 +263,7 @@ services:
     user: "${HOST_UID:-1000}"
     volumes:
       - ./sources/synthea/hospital_a.properties:/config/hospital_a.properties:ro
-      - ./data/synthea/hospital_a:/output
+      - ./data/synthea/${SYNTHEA_SET:-hospital_a}:/output
     mem_limit: 4g
     restart: "no"
 
