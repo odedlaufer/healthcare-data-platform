@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from hdp_env import secret
+from hdp_env import secret, warehouse_dsn
 
 
 @pytest.fixture
@@ -42,3 +42,16 @@ def test_missing_env_file_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
     with pytest.raises(KeyError, match="make secrets"):
         secret("POSTGRES_PASSWORD", tmp_path / ".env")
+
+
+def test_warehouse_dsn_prefers_the_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDP_DATABASE_URL", "postgresql://u:p@db:5432/x")
+    assert warehouse_dsn() == "postgresql://u:p@db:5432/x"
+
+
+def test_warehouse_dsn_uses_the_admin_password(
+    env_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("HDP_DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    assert warehouse_dsn(env_file) == "postgresql://hdp_admin:from-file@127.0.0.1:45432/healthcare"

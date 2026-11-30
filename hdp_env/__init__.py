@@ -31,3 +31,13 @@ def secret(name: str, env_file: Path = ENV_FILE) -> str:
         if value:
             return value
     raise KeyError(f"secret {name} is not set: run `make secrets` to create {env_file.name}")
+
+
+def warehouse_dsn(env_file: Path = ENV_FILE) -> str:
+    """Connection string for the platform warehouse: ``HDP_DATABASE_URL`` if set, otherwise
+    the local stack's admin login."""
+    url = os.environ.get("HDP_DATABASE_URL")
+    if url:
+        return url
+    password = secret("POSTGRES_PASSWORD", env_file)
+    return f"postgresql://hdp_admin:{password}@127.0.0.1:45432/healthcare"

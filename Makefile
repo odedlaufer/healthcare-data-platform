@@ -65,10 +65,11 @@ hospital-a: synthea fhir-up ## Generate Hospital A, load it into HAPI, then dele
 	$(MAKE) fhir-load
 	rm -rf data/synthea/hospital_a
 
-clinic-b: fhir-up ## Generate Clinic B and its ground truth from Hospital A in HAPI (FR-SRC3)
+clinic-b: up fhir-up ## Generate Clinic B from Hospital A in HAPI and load its ground truth (FR-SRC3)
 	$(MAKE) synthea SYNTHEA_SET=clinic_b_unique SYNTHEA_POPULATION=$(CLINIC_B_UNIQUE_POPULATION) SYNTHEA_SEED=$(CLINIC_B_UNIQUE_SEED)
 	uv run python -m sources.clinic_b --unique-dir data/synthea/clinic_b_unique/fhir --out data/clinic_b --sample-rate $(CLINIC_B_SAMPLE_RATE) --noise-level $(CLINIC_B_NOISE) --seed $(CLINIC_B_SEED) --as-of $(SYNTHEA_REFERENCE_DATE)
 	rm -rf data/synthea/clinic_b_unique
+	uv run python -m sources.clinic_b.load_truth data/clinic_b/truth_patient_links.csv
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
