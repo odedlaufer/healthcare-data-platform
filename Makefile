@@ -7,6 +7,7 @@ VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
 # Laptop scale (ADR-007); the PRD full scale is SYNTHEA_POPULATION=10000.
 SYNTHEA_POPULATION ?= 2000
 SYNTHEA_SEED ?= 20261101
+# Records are simulated up to this date (-r and -e), so output never depends on the run date.
 SYNTHEA_REFERENCE_DATE ?= 20261101
 FHIR_LOAD_LIMIT ?=
 FHIR_LOAD_WORKERS ?= 4
@@ -56,7 +57,7 @@ fhir-up: secrets ## Start the HAPI FHIR source system (Hospital A EHR)
 
 synthea: ## Generate Synthea patients (SYNTHEA_SET, SYNTHEA_POPULATION, SYNTHEA_SEED, SYNTHEA_REFERENCE_DATE)
 	rm -rf $(SYNTHEA_DIR) && mkdir -p $(SYNTHEA_DIR)
-	$(COMPOSE) run --rm --build synthea -c /config/hospital_a.properties -p $(SYNTHEA_POPULATION) -s $(SYNTHEA_SEED) -cs $(SYNTHEA_SEED) -r $(SYNTHEA_REFERENCE_DATE) Massachusetts
+	$(COMPOSE) run --rm --build synthea -c /config/hospital_a.properties -p $(SYNTHEA_POPULATION) -s $(SYNTHEA_SEED) -cs $(SYNTHEA_SEED) -r $(SYNTHEA_REFERENCE_DATE) -e $(SYNTHEA_REFERENCE_DATE) Massachusetts
 	cd $(SYNTHEA_DIR)/fhir && mv hospitalInformation*.json hospitalInformation.json && mv practitionerInformation*.json practitionerInformation.json
 
 fhir-load: ## Load Synthea bundles into HAPI (FHIR_LOAD_LIMIT=N loads a sample)
