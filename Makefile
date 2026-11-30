@@ -10,11 +10,21 @@ SYNTHEA_SEED ?= 20261101
 SYNTHEA_REFERENCE_DATE ?= 20261101
 FHIR_LOAD_LIMIT ?=
 FHIR_LOAD_WORKERS ?= 4
+# Synthea output set: data/synthea/<set> (hospital_a, or clinic_b_unique for Clinic B).
+SYNTHEA_SET ?= hospital_a
+SYNTHEA_DIR := data/synthea/$(SYNTHEA_SET)
+export SYNTHEA_SET
+CLINIC_B_SAMPLE_RATE ?= 0.15
+CLINIC_B_NOISE ?= medium
+CLINIC_B_SEED ?= 20261103
+CLINIC_B_UNIQUE_SEED ?= 20261102
+# As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
+CLINIC_B_UNIQUE_POPULATION ?= $(shell awk 'BEGIN { n = $(SYNTHEA_POPULATION) * $(CLINIC_B_SAMPLE_RATE); printf "%d", (n == int(n)) ? n : int(n) + 1 }')
 AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -39,10 +49,10 @@ airflow-up: up ## Start Airflow on top of the core stack
 fhir-up: secrets ## Start the HAPI FHIR source system (Hospital A EHR)
 	$(COMPOSE) up -d --build --wait hapi-db hapi
 
-synthea: ## Generate Hospital A patients (SYNTHEA_POPULATION, SYNTHEA_SEED, SYNTHEA_REFERENCE_DATE)
-	rm -rf data/synthea/hospital_a && mkdir -p data/synthea/hospital_a
+synthea: ## Generate Synthea patients (SYNTHEA_SET, SYNTHEA_POPULATION, SYNTHEA_SEED, SYNTHEA_REFERENCE_DATE)
+	rm -rf $(SYNTHEA_DIR) && mkdir -p $(SYNTHEA_DIR)
 	$(COMPOSE) run --rm --build synthea -c /config/hospital_a.properties -p $(SYNTHEA_POPULATION) -s $(SYNTHEA_SEED) -cs $(SYNTHEA_SEED) -r $(SYNTHEA_REFERENCE_DATE) Massachusetts
-	cd data/synthea/hospital_a/fhir && mv hospitalInformation*.json hospitalInformation.json && mv practitionerInformation*.json practitionerInformation.json
+	cd $(SYNTHEA_DIR)/fhir && mv hospitalInformation*.json hospitalInformation.json && mv practitionerInformation*.json practitionerInformation.json
 
 fhir-load: ## Load Synthea bundles into HAPI (FHIR_LOAD_LIMIT=N loads a sample)
 	uv run python -m sources.fhir_load data/synthea/hospital_a/fhir $(if $(FHIR_LOAD_LIMIT),--limit $(FHIR_LOAD_LIMIT)) --workers $(FHIR_LOAD_WORKERS)
@@ -54,6 +64,11 @@ fhir-reset: ## Delete the HAPI database (Hospital A source data) for a clean reb
 hospital-a: synthea fhir-up ## Generate Hospital A, load it into HAPI, then delete the regenerable JSON
 	$(MAKE) fhir-load
 	rm -rf data/synthea/hospital_a
+
+clinic-b: fhir-up ## Generate Clinic B and its ground truth from Hospital A in HAPI (FR-SRC3)
+	$(MAKE) synthea SYNTHEA_SET=clinic_b_unique SYNTHEA_POPULATION=$(CLINIC_B_UNIQUE_POPULATION) SYNTHEA_SEED=$(CLINIC_B_UNIQUE_SEED)
+	uv run python -m sources.clinic_b --unique-dir data/synthea/clinic_b_unique/fhir --out data/clinic_b --sample-rate $(CLINIC_B_SAMPLE_RATE) --noise-level $(CLINIC_B_NOISE) --seed $(CLINIC_B_SEED) --as-of $(SYNTHEA_REFERENCE_DATE)
+	rm -rf data/synthea/clinic_b_unique
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
