@@ -4,7 +4,8 @@ The hospital and practitioner files go first: patient bundles refer to their org
 locations and practitioners by conditional references (``Practitioner?identifier=...``),
 which HAPI resolves at write time. Patient bundles are sent as FHIR transactions with every
 POST turned into a PUT on the resource's own Synthea id, so a reload updates resources instead
-of duplicating them, and ids stay stable for the ground-truth links built later.
+of duplicating them, and ids stay stable for the ground-truth links built later. Conditional
+references with a "null" identifier, a Synthea defect, are made display-only and counted.
 
 Usage:
     uv run python -m sources.fhir_load data/synthea/hospital_a/fhir --limit 200
@@ -34,6 +35,7 @@ class LoadResult:
     resources: int
     seconds: float
     error: str | None = None
+    repaired_references: int = 0
 
 
 def shared_files(directory: Path) -> list[Path]:
@@ -67,6 +69,33 @@ def as_idempotent(bundle: dict[str, Any]) -> dict[str, Any]:
                 "url": f"{resource['resourceType']}/{resource['id']}",
             }
     return result
+
+
+def repair_null_references(bundle: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """Synthea occasionally writes a conditional reference whose identifier is the text "null"
+    (``Location?identifier=...|null``), which matches nothing, so the server rejects the whole
+    bundle. Such a reference becomes display-only, which is valid FHIR and keeps the element.
+    Returns a copy of the bundle and the number of references repaired."""
+    result = copy.deepcopy(bundle)
+    repaired = 0
+
+    def walk(node: Any) -> None:
+        nonlocal repaired
+        if isinstance(node, dict):
+            reference = node.get("reference")
+            if isinstance(reference, str) and "?" in reference and reference.endswith("|null"):
+                target = reference.split("?", 1)[0]
+                node.pop("reference")
+                node.setdefault("display", f"Unknown {target.lower()}")
+                repaired += 1
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(result)
+    return result, repaired
 
 
 def _diagnostics(response: httpx.Response) -> str:
@@ -136,14 +165,14 @@ class FhirLoader:
 
     def load_file(self, path: Path, idempotent: bool) -> LoadResult:
         started = time.monotonic()
-        bundle = json.loads(path.read_text())
+        bundle, repaired = repair_null_references(json.loads(path.read_text()))
         if idempotent:
             bundle = as_idempotent(bundle)
         try:
             resources = self.post_bundle(bundle)
         except RuntimeError as error:
-            return LoadResult(path.name, 0, time.monotonic() - started, str(error))
-        return LoadResult(path.name, resources, time.monotonic() - started)
+            return LoadResult(path.name, 0, time.monotonic() - started, str(error), repaired)
+        return LoadResult(path.name, resources, time.monotonic() - started, None, repaired)
 
 
 def run(
@@ -184,6 +213,7 @@ def summarise(results: Iterable[LoadResult], seconds: float) -> dict[str, Any]:
         "resources": resources,
         "seconds": round(seconds, 1),
         "resources_per_second": round(resources / seconds, 1) if seconds else 0.0,
+        "repaired_references": sum(result.repaired_references for result in results),
         "first_errors": [f"{result.file}: {result.error}" for result in failed[:5]],
     }
 

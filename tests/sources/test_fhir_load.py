@@ -11,6 +11,7 @@ from sources.fhir_load import (
     FhirLoader,
     as_idempotent,
     patient_files,
+    repair_null_references,
     run,
     shared_files,
     summarise,
@@ -212,5 +213,50 @@ def test_summary_counts_files_resources_and_failures(synthea_dir: Path) -> None:
         "resources": 4,
         "seconds": 2.0,
         "resources_per_second": 2.0,
+        "repaired_references": 0,
         "first_errors": [],
     }
+
+
+# --- Synthea null-identifier references --------------------------------------------------
+
+NULL_LOCATION = "Location?identifier=https://github.com/synthetichealth/synthea|null"
+
+
+def test_null_identifier_references_become_display_only() -> None:
+    encounter = {
+        "resourceType": "Encounter",
+        "id": "e-1",
+        "location": [{"location": {"reference": NULL_LOCATION, "display": "Clinic"}}],
+        "serviceProvider": {"reference": "Organization?identifier=https://x|org-1"},
+    }
+    procedure = {"resourceType": "Procedure", "id": "p-1", "location": {"reference": NULL_LOCATION}}
+    bundle = _bundle("transaction", [encounter, procedure])
+
+    repaired, count = repair_null_references(bundle)
+    entries = [entry["resource"] for entry in repaired["entry"]]
+    assert count == 2
+    assert entries[0]["location"][0]["location"] == {"display": "Clinic"}
+    assert entries[1]["location"] == {"display": "Unknown location"}
+    assert entries[0]["serviceProvider"] == {"reference": "Organization?identifier=https://x|org-1"}
+    assert bundle["entry"][0]["resource"]["location"][0]["location"]["reference"] == NULL_LOCATION
+
+
+def test_bundles_without_null_references_are_unchanged() -> None:
+    bundle = _bundle("transaction", [{"resourceType": "Patient", "id": "p-1"}])
+    assert repair_null_references(bundle) == (bundle, 0)
+
+
+def test_repairs_are_counted_in_the_load_result(tmp_path: Path) -> None:
+    procedure = {"resourceType": "Procedure", "id": "p-1", "location": {"reference": NULL_LOCATION}}
+    path = tmp_path / "Ann_Lee_x.json"
+    path.write_text(json.dumps(_bundle("transaction", [procedure])))
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return _ok(request)
+
+    result = _loader(handler).load_file(path, idempotent=True)
+    assert (result.error, result.repaired_references) == (None, 1)
+    assert sent[0]["entry"][0]["resource"]["location"] == {"display": "Unknown location"}

@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
 
 RUN mkdir -p -m 755 /opt/synthea
