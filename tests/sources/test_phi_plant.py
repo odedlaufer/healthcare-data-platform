@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from sources.phi.plant import TEMPLATES, PhiKind, plant_phi
+from sources.phi.plant import TEMPLATES, PhiKind, plant_phi, strip_planted
 
 AS_OF = date(2026, 11, 1)
 NOTE = (
@@ -86,3 +86,13 @@ def test_works_on_a_note_without_line_breaks() -> None:
 
 def test_zero_sentences_changes_nothing() -> None:
     assert plant_phi(NOTE, random.Random(1), AS_OF, sentences=0) == (NOTE, ())
+
+
+@pytest.mark.parametrize("seed", range(100))
+def test_strip_planted_gives_back_the_original(seed: int) -> None:
+    text, _ = plant_phi(NOTE, random.Random(seed), AS_OF, sentences=3)
+    assert strip_planted(text) == NOTE
+
+
+def test_strip_planted_leaves_an_unplanted_note_alone() -> None:
+    assert strip_planted(NOTE) == NOTE

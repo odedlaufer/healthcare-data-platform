@@ -18,13 +18,15 @@ CLINIC_B_SAMPLE_RATE ?= 0.15
 CLINIC_B_NOISE ?= medium
 CLINIC_B_SEED ?= 20261103
 CLINIC_B_UNIQUE_SEED ?= 20261102
+PHI_SAMPLE_RATE ?= 0.02
+PHI_SEED ?= 20261104
 # As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
 CLINIC_B_UNIQUE_POPULATION ?= $(shell awk 'BEGIN { n = $(SYNTHEA_POPULATION) * $(CLINIC_B_SAMPLE_RATE); printf "%d", (n == int(n)) ? n : int(n) + 1 }')
 AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -63,6 +65,7 @@ fhir-reset: ## Delete the HAPI database (Hospital A source data) for a clean reb
 
 hospital-a: synthea fhir-up ## Generate Hospital A, load it into HAPI, then delete the regenerable JSON
 	$(MAKE) fhir-load
+	$(MAKE) plant-phi
 	rm -rf data/synthea/hospital_a
 
 clinic-b: up fhir-up ## Generate Clinic B from Hospital A in HAPI and load its ground truth (FR-SRC3)
@@ -70,6 +73,9 @@ clinic-b: up fhir-up ## Generate Clinic B from Hospital A in HAPI and load its g
 	uv run python -m sources.clinic_b --unique-dir data/synthea/clinic_b_unique/fhir --out data/clinic_b --sample-rate $(CLINIC_B_SAMPLE_RATE) --noise-level $(CLINIC_B_NOISE) --seed $(CLINIC_B_SEED) --as-of $(SYNTHEA_REFERENCE_DATE)
 	rm -rf data/synthea/clinic_b_unique
 	uv run python -m sources.clinic_b.load_truth data/clinic_b/truth_patient_links.csv
+
+plant-phi: fhir-up ## Plant PHI into a sample of Hospital A notes in HAPI and write the truth (FR-SRC4)
+	uv run python -m sources.phi --out data/phi/truth_injected_phi.csv --sample-rate $(PHI_SAMPLE_RATE) --seed $(PHI_SEED) --as-of $(SYNTHEA_REFERENCE_DATE)
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
