@@ -1,0 +1,13 @@
+# Data sources
+
+All data in this project is synthetic or openly licensed. No real patient data is used beyond
+the openly published, de-identified MIMIC-IV demo.
+
+| Source | Role | Licence | Citation |
+| --- | --- | --- | --- |
+| Synthea v4.0.0 | Hospital A (FHIR R4 in HAPI) and Clinic B's unique patients | Apache 2.0 | Walonoski J, et al. Synthea: An approach, method, and software mechanism for generating synthetic patients and the synthetic electronic health care record. JAMIA. 2018;25(3):230-238. |
+| MIMIC-IV Clinical Database Demo on FHIR, v2.1.0 | Third source: 100 de-identified ICU patients, FHIR NDJSON in the landing zone | Open Data Commons Open Database License v1.0 | Bennett A, Ulrich H, Wiedekopf J, Szul P, Grimes J, Johnson A. MIMIC-IV Clinical Database Demo on FHIR (version 2.1.0). PhysioNet. 2025. Also: Bennett AM, et al. MIMIC-IV on FHIR: converting a decade of in-patient data into an exchangeable, interoperable format. JAMIA. 2023;30(4):718-725. And the standard PhysioNet citation (Goldberger et al., Circulation 2000). |
+| OHDSI Athena vocabularies (free set only, ADR-005) | OMOP standard vocabularies | Per vocabulary, as listed in Athena | athena.ohdsi.org |
+
+The MIMIC-IV demo is used only for pipeline development and evaluation. No attempt is made
+to re-identify anyone in it.

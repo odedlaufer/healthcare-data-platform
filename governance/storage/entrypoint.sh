@@ -12,8 +12,12 @@ cat > /tmp/s3.json <<JSON
 {"identities":[{"name":"pipeline","credentials":[{"accessKey":"${access_key}","secretKey":"${secret_key}"}],"actions":["Read:landing","Write:landing","List:landing","Tagging:landing"]}]}
 JSON
 
+# 1 GB volumes, at most 64 (a 64 GB landing ceiling): the defaults (8 volumes of 30 GB)
+# run out once a few buckets exist.
 exec weed server -dir="${DATA_DIR:-/data}" -s3 -s3.port=8333 -s3.config=/tmp/s3.json \
   -master.telemetry=false \
+  -master.volumeSizeLimitMB=1024 \
+  -volume.max=64 \
   -s3.concurrentUploadLimitMB=64 \
   -filer.concurrentUploadLimitMB=64 \
   -volume.concurrentUploadLimitMB=64

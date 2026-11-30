@@ -20,13 +20,16 @@ CLINIC_B_SEED ?= 20261103
 CLINIC_B_UNIQUE_SEED ?= 20261102
 PHI_SAMPLE_RATE ?= 0.02
 PHI_SEED ?= 20261104
+MIMIC_RELEASE ?= 2.1.0
+# SHA-256 of the release's SHA256SUMS.txt, pinned when the release was adopted.
+MIMIC_SUMS_SHA256 ?= 582688e274af7523f4db1cdebcd88395628a0256084bc0cc20b14884a418b69c
 # As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
 CLINIC_B_UNIQUE_POPULATION ?= $(shell awk 'BEGIN { n = $(SYNTHEA_POPULATION) * $(CLINIC_B_SAMPLE_RATE); printf "%d", (n == int(n)) ? n : int(n) + 1 }')
 AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -77,6 +80,9 @@ clinic-b: up fhir-up ## Generate Clinic B from Hospital A in HAPI and load its g
 plant-phi: up fhir-up ## Plant PHI into a sample of Hospital A notes in HAPI and load the truth (FR-SRC4)
 	uv run python -m sources.phi --out data/phi/truth_injected_phi.csv --sample-rate $(PHI_SAMPLE_RATE) --seed $(PHI_SEED) --as-of $(SYNTHEA_REFERENCE_DATE)
 	uv run python -m sources.phi.load_truth data/phi/truth_injected_phi.csv
+
+mimic: up ## Download the MIMIC-IV demo on FHIR into the landing zone, checksum-verified (FR-SRC5)
+	uv run python -m sources.mimic --release $(MIMIC_RELEASE) --sums-sha256 $(MIMIC_SUMS_SHA256)
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
