@@ -8,3 +8,4 @@
 | ADR-004 | ADT transport choice | Planned (Phase 5) |
 | ADR-005 | Only free vocabularies; unmapped codes reported, never forced | Accepted (PRD 10.3) |
 | [ADR-006](ADR-006-object-storage-seaweedfs.md) | SeaweedFS instead of MinIO | Accepted |
+| [ADR-007](ADR-007-laptop-scale.md) | Laptop scale: 2,000-patient default population | Accepted |

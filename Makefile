@@ -4,7 +4,8 @@ SHELL := /bin/bash
 PACKAGES := sources ingest mpi deid adt hdp_env
 COMPOSE := docker compose --profile core --profile airflow --profile fhir
 VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
-SYNTHEA_POPULATION ?= 10000
+# Laptop scale (ADR-007); the PRD full scale is SYNTHEA_POPULATION=10000.
+SYNTHEA_POPULATION ?= 2000
 SYNTHEA_SEED ?= 20261101
 SYNTHEA_REFERENCE_DATE ?= 20261101
 FHIR_LOAD_LIMIT ?=
@@ -13,7 +14,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -45,6 +46,14 @@ synthea: ## Generate Hospital A patients (SYNTHEA_POPULATION, SYNTHEA_SEED, SYNT
 
 fhir-load: ## Load Synthea bundles into HAPI (FHIR_LOAD_LIMIT=N loads a sample)
 	uv run python -m sources.fhir_load data/synthea/hospital_a/fhir $(if $(FHIR_LOAD_LIMIT),--limit $(FHIR_LOAD_LIMIT)) --workers $(FHIR_LOAD_WORKERS)
+
+fhir-reset: ## Delete the HAPI database (Hospital A source data) for a clean rebuild
+	$(COMPOSE) rm -sf hapi hapi-db
+	docker volume rm -f hdp_hapi-pgdata
+
+hospital-a: synthea fhir-up ## Generate Hospital A, load it into HAPI, then delete the regenerable JSON
+	$(MAKE) fhir-load
+	rm -rf data/synthea/hospital_a
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
