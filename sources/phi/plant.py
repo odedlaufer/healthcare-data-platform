@@ -81,6 +81,16 @@ def _sentence(rng: random.Random, as_of: date) -> tuple[str, list[PlantedPhi]]:
     return text, planted
 
 
+PLANTED_LINE_PREFIXES = tuple(template.split("{")[0] for template in TEMPLATES)
+
+
+def strip_planted(text: str) -> str:
+    """Remove lines planted by ``plant_phi`` (they start with a template's fixed opening),
+    giving back the original note. Lets planting be re-run without planting twice."""
+    lines = text.split("\n")
+    return "\n".join(line for line in lines if not line.startswith(PLANTED_LINE_PREFIXES))
+
+
 def plant_phi(
     text: str, rng: random.Random, as_of: date, sentences: int = 2
 ) -> tuple[str, tuple[PlantedPhi, ...]]:
