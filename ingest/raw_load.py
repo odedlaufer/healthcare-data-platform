@@ -1,15 +1,16 @@
-"""Load a landed Bulk Data run into the raw_phi.fhir_* tables (FR-ING3).
+"""Load a landed Bulk Data run into the raw_phi.fhir_* tables (FR-ING3, FR-ING4).
 
 A run is read from its manifest (``<source>/bulk/<run id>/manifest.json``, see
-ingest.bulk_export) and only once its ``_SUCCESS`` marker exists. Every landed file is checked
-against the SHA-256 and line count the export recorded, flattened into a typed Polars frame
-(ingest.flatten) and copied into its resource type's table.
+ingest.bulk_export) and only once its ``_SUCCESS`` marker exists. The export must list every
+expected resource type (DQ-01). Every landed file is checked against the SHA-256 and line count
+the export recorded, flattened into a typed Polars frame (ingest.flatten) and copied into its
+resource type's table; a line that cannot be flattened, or repeats an id, is quarantined
+instead. Post-load rules then quarantine orphans and impossible dates, and resource accounting
+must balance (ingest.accounting, DQ-03 to DQ-05).
 
-A full run replaces the source's rows in one transaction, as the engineer role that owns the
-tables, so readers see the previous run or the new one and never a mix. Until resource
-accounting with quarantine (FR-ING4) exists, a resource that cannot be flattened fails the
-run, and so does any difference between exported lines and loaded rows. Incremental runs
-(``_since``) are refused here: their upsert is FR-ING5.
+A full run replaces the source's raw and quarantined rows in one transaction, as the engineer
+role that owns the tables, so readers see the previous run or the new one and never a mix.
+Incremental runs (``_since``) are refused here: their upsert is FR-ING5.
 
 Usage (normally through `make fhir-flatten`):
     uv run python -m ingest.raw_load --source hospital_a [--run 20261201T074301Z]
@@ -22,7 +23,7 @@ import json
 import sys
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -32,7 +33,15 @@ from psycopg import sql
 from psycopg.rows import TupleRow
 
 from hdp_env import warehouse_dsn
-from ingest.flatten import SPECS, TableSpec, flatten_lines, to_copy_csv
+from ingest.accounting import Rejected, apply_rules, copy_rejected, record_accounting
+from ingest.flatten import (
+    SPECS,
+    RejectedResourceError,
+    TableSpec,
+    flatten_line,
+    to_copy_csv,
+    to_frame,
+)
 from ingest.landing import BUCKET, landing_client
 
 if TYPE_CHECKING:
@@ -42,10 +51,9 @@ Conn = psycopg.Connection[TupleRow]
 
 
 @dataclass(frozen=True, slots=True)
-class FlattenedFile:
-    key: str
-    spec: TableSpec
-    frame: pl.DataFrame
+class LoadSummary:
+    rows_by_type: dict[str, int]
+    quarantined_by_rule: dict[str, int]
 
 
 def run_prefix(source: str, run: str) -> str:
@@ -122,14 +130,60 @@ def read_lines(s3: "S3Client", output: dict[str, Any]) -> list[str]:
     return lines
 
 
-def flatten_run(
-    s3: "S3Client", source: str, run: str, manifest: dict[str, Any]
-) -> Iterator[FlattenedFile]:
-    """Every landed file of the run as a typed frame, one file at a time."""
-    for output in manifest["outputs"]:
-        spec = SPECS[output["type"]]
-        frame = flatten_lines(spec, read_lines(s3, output), source, run)
-        yield FlattenedFile(output["key"], spec, frame)
+def _resource_id(line: str) -> str | None:
+    """The id of a rejected line, when it can still be read."""
+    try:
+        resource = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    value = resource.get("id") if isinstance(resource, dict) else None
+    return str(value) if value not in (None, "") else None
+
+
+def flatten_file(
+    spec: TableSpec,
+    lines: Iterable[str],
+    source: str,
+    run: str,
+    key: str,
+    seen: set[str],
+) -> tuple[pl.DataFrame, list[Rejected]]:
+    """One landed file as a typed frame plus its rejected lines. ``seen`` holds the ids of
+    this type already loaded in the run: a repeated id is rejected, the first one kept."""
+    rows = []
+    rejected = []
+    for number, line in enumerate(lines, start=1):
+        try:
+            row = flatten_line(spec, line, source, run)
+        except RejectedResourceError as error:
+            rejected.append(
+                Rejected(
+                    spec.resource_type,
+                    _resource_id(line),
+                    error.rule,
+                    error.detail,
+                    key,
+                    number,
+                    line,
+                )
+            )
+            continue
+        if row["resource_id"] in seen:
+            rejected.append(
+                Rejected(
+                    spec.resource_type,
+                    row["resource_id"],
+                    "duplicate_id",
+                    "id already loaded in this run",
+                    key,
+                    number,
+                    line,
+                )
+            )
+            continue
+        seen.add(row["resource_id"])
+        rows.append(row)
+    return to_frame(spec, rows), rejected
 
 
 def _table(spec: TableSpec) -> sql.Identifier:
@@ -144,37 +198,54 @@ def copy_frame(conn: Conn, spec: TableSpec, frame: pl.DataFrame) -> None:
         copy.write(to_copy_csv(frame))
 
 
-def load_run(conn: Conn, s3: "S3Client", source: str, run: str) -> dict[str, int]:
-    """Replace ``source``'s rows in every raw_phi.fhir_* table with the run, inside the
-    caller's transaction. Returns rows loaded per resource type."""
+def load_run(
+    conn: Conn,
+    s3: "S3Client",
+    source: str,
+    run: str,
+    expected_types: Collection[str] = tuple(SPECS),
+) -> LoadSummary:
+    """Replace ``source``'s raw and quarantined rows with the run, inside the caller's
+    transaction, and record its resource accounting."""
     manifest = read_manifest(s3, source, run)
-    expected = Counter[str]()
+    exported = Counter[str]()
     for output in manifest["outputs"]:
-        expected[output["type"]] += output["lines"]
+        exported[output["type"]] += output["lines"]
+    missing = sorted(set(expected_types) - {output["type"] for output in manifest["outputs"]})
+    if missing:
+        raise RuntimeError(f"DQ-01: the export lists no {', '.join(missing)}")
 
     conn.execute("SET LOCAL ROLE engineer")
     conn.execute("SET LOCAL TIME ZONE 'UTC'")
     for spec in SPECS.values():
         conn.execute(sql.SQL("DELETE FROM {} WHERE source = %s").format(_table(spec)), (source,))
-    for flattened in flatten_run(s3, source, run, manifest):
-        copy_frame(conn, flattened.spec, flattened.frame)
+    conn.execute("DELETE FROM raw_phi.fhir_quarantine WHERE source = %s", (source,))
 
-    loaded = Counter[str]()
-    for spec in SPECS.values():
-        row = conn.execute(
-            sql.SQL("SELECT count(*) FROM {} WHERE source = %s AND run_id = %s").format(
-                _table(spec)
-            ),
-            (source, run),
-        ).fetchone()
-        if row and row[0]:
-            loaded[spec.resource_type] = int(row[0])
-    conn.execute("RESET ROLE")
-    if loaded != expected:
-        raise RuntimeError(
-            f"resource accounting failed: exported {dict(expected)}, loaded {dict(loaded)}"
+    quarantined = Counter[str]()
+    seen: dict[str, set[str]] = {resource_type: set() for resource_type in SPECS}
+    for output in manifest["outputs"]:
+        spec = SPECS[output["type"]]
+        frame, rejected = flatten_file(
+            spec, read_lines(s3, output), source, run, output["key"], seen[spec.resource_type]
         )
-    return dict(sorted(loaded.items()))
+        copy_frame(conn, spec, frame)
+        copy_rejected(conn, source, run, rejected)
+        quarantined.update(item.rule for item in rejected)
+    del seen
+
+    for spec in SPECS.values():
+        conn.execute(sql.SQL("ANALYZE {}").format(_table(spec)))
+    quarantined.update(apply_rules(conn, source))
+    accounting = record_accounting(conn, source, run, exported)
+    conn.execute("RESET ROLE")
+
+    unmatched = [row for row in accounting if not row.matched]
+    if unmatched:
+        raise RuntimeError(f"DQ-03: resource accounting does not balance: {unmatched}")
+    return LoadSummary(
+        rows_by_type={row.resource_type: row.raw_rows for row in accounting},
+        quarantined_by_rule=dict(sorted(quarantined.items())),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -186,12 +257,14 @@ def main(argv: list[str] | None = None) -> int:
     s3 = landing_client()
     run = args.run or latest_run(s3, args.source)
     with psycopg.connect(warehouse_dsn()) as conn:
-        rows = load_run(conn, s3, args.source, run)
+        loaded = load_run(conn, s3, args.source, run)
     summary = {
         "source": args.source,
         "run": run,
-        "rows": sum(rows.values()),
-        "rows_by_type": rows,
+        "rows": sum(loaded.rows_by_type.values()),
+        "rows_by_type": loaded.rows_by_type,
+        "quarantined": sum(loaded.quarantined_by_rule.values()),
+        "quarantined_by_rule": loaded.quarantined_by_rule,
         "seconds": round(time.monotonic() - started, 1),
     }
     print(json.dumps(summary, indent=2))
