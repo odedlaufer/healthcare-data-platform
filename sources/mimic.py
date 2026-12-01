@@ -22,18 +22,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import boto3
 import httpx
-from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from hdp_env import secret
+from ingest.landing import BUCKET, landing_client
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 BASE_URL = "https://physionet.org/files/mimic-iv-fhir-demo"
-BUCKET = "landing"
 _SUMS_LINE = re.compile(r"^([0-9a-f]{64})\s+fhir/([A-Za-z0-9_]+\.ndjson\.gz)$")
 
 
@@ -112,25 +109,13 @@ def land_release(
     return landed
 
 
-def s3_client(endpoint_url: str = "http://127.0.0.1:48333") -> "S3Client":
-    """The landing zone, with the pipeline identity from .env (ADR-006)."""
-    return boto3.client(
-        "s3",
-        endpoint_url=endpoint_url,
-        aws_access_key_id=secret("S3_ACCESS_KEY"),
-        aws_secret_access_key=secret("S3_SECRET_KEY"),
-        region_name="us-east-1",
-        config=Config(s3={"addressing_style": "path"}),
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--release", required=True, help="PhysioNet release, e.g. 2.1.0")
     parser.add_argument("--sums-sha256", required=True, help="pinned SHA-256 of SHA256SUMS.txt")
     args = parser.parse_args(argv)
     with httpx.Client(timeout=httpx.Timeout(300.0, connect=10.0), follow_redirects=True) as client:
-        landed = land_release(client, s3_client(), args.release, args.sums_sha256)
+        landed = land_release(client, landing_client(), args.release, args.sums_sha256)
     summary = {
         "files": len(landed),
         "uploaded": sum(f.uploaded for f in landed),
