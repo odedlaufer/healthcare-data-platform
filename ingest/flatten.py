@@ -540,6 +540,8 @@ SPECS: dict[str, TableSpec] = {
 
 def flatten_line(spec: TableSpec, line: str, source: str, run_id: str) -> Row:
     """One NDJSON line of ``spec``'s resource type as a full table row."""
+    if "\\u0000" in line:
+        raise RejectedResourceError("json", "contains \\u0000, which jsonb cannot store")
     try:
         resource = json.loads(line)
     except json.JSONDecodeError as error:

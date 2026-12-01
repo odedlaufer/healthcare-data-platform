@@ -1,4 +1,5 @@
-"""FR-ING3: a landed run is read only when complete and only if every file matches its manifest."""
+"""FR-ING3, FR-ING4: a landed run is read only when complete and every file matches its manifest;
+every exported line lands in its raw table or in quarantine, and accounting balances."""
 
 import gzip
 import hashlib
@@ -14,8 +15,15 @@ from psycopg.rows import TupleRow
 
 from hdp_env import warehouse_dsn
 from ingest import raw_load
-from ingest.flatten import SPECS, RejectedResourceError
-from ingest.raw_load import flatten_run, latest_run, load_run, read_lines, read_manifest
+from ingest.flatten import SPECS
+from ingest.raw_load import (
+    LoadSummary,
+    flatten_file,
+    latest_run,
+    load_run,
+    read_lines,
+    read_manifest,
+)
 
 SOURCE = "hospital_a"
 RUN = "20261201T074301Z"
@@ -183,16 +191,45 @@ def test_read_lines_counts_a_last_line_without_a_newline() -> None:
     assert [json.loads(line)["id"] for line in lines] == ["p-1", "p-2"]
 
 
-def test_flatten_run_yields_one_typed_frame_per_file() -> None:
-    s3 = _bucket()
-    manifest = land_run(s3)
-    flattened = list(flatten_run(s3, SOURCE, RUN, manifest))
-    assert [(f.spec.resource_type, f.frame.height) for f in flattened] == [
-        ("Patient", 2),
-        ("Encounter", 1),
+def _flatten_file(lines: list[str], seen: set[str] | None = None) -> tuple[Any, list[Any]]:
+    return flatten_file(
+        SPECS["Patient"], lines, SOURCE, RUN, "k/00001.ndjson.gz", set() if seen is None else seen
+    )
+
+
+def test_flatten_file_types_the_good_lines() -> None:
+    frame, rejected = _flatten_file([json.dumps(p) for p in PATIENTS])
+    assert rejected == []
+    assert frame.height == 2
+    assert frame.row(1, named=True)["birth_date"] == date(1980, 1, 2)
+
+
+def test_flatten_file_rejects_lines_with_their_rule_and_position() -> None:
+    lines = [
+        json.dumps(PATIENTS[0]),
+        "{not json",
+        json.dumps({**PATIENTS[1], "birthDate": "1980-02-30"}),
+        json.dumps({"resourceType": "Patient", "id": "p-3", "note": "\u0000"}),
     ]
-    encounter = flattened[1].frame.row(0, named=True)
-    assert (encounter["patient_id"], encounter["run_id"]) == ("p-1", RUN)
+    frame, rejected = _flatten_file(lines)
+    assert frame.height == 1
+    assert [(r.line_number, r.resource_id, r.rule) for r in rejected] == [
+        (2, None, "json"),
+        (3, "p-2", "date"),
+        (4, "p-3", "json"),
+    ]
+    assert rejected[0].content == "{not json"
+    assert {r.landing_key for r in rejected} == {"k/00001.ndjson.gz"}
+
+
+def test_flatten_file_keeps_the_first_of_a_repeated_id_across_files() -> None:
+    seen: set[str] = set()
+    _flatten_file([json.dumps(PATIENTS[0])], seen)
+    frame, rejected = _flatten_file([json.dumps(PATIENTS[0]), json.dumps(PATIENTS[1])], seen)
+    assert frame["resource_id"].to_list() == ["p-2"]
+    assert [(r.resource_id, r.rule, r.line_number) for r in rejected] == [
+        ("p-1", "duplicate_id", 1)
+    ]
 
 
 def test_main_prints_the_summary(monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
@@ -209,10 +246,12 @@ def test_main_prints_the_summary(monkeypatch: pytest.MonkeyPatch, capsys: Any) -
             return None
 
     monkeypatch.setattr(psycopg, "connect", lambda dsn: FakeConn())
-    monkeypatch.setattr(raw_load, "load_run", lambda conn, s3, source, run: {"Patient": 2})
+    loaded = LoadSummary({"Patient": 2, "Encounter": 1}, {"json": 1})
+    monkeypatch.setattr(raw_load, "load_run", lambda conn, s3, source, run: loaded)
     assert raw_load.main(["--source", SOURCE]) == 0
     summary = json.loads(capsys.readouterr().out)
-    assert (summary["run"], summary["rows"]) == (RUN, 2)
+    assert (summary["run"], summary["rows"], summary["quarantined"]) == (RUN, 3, 1)
+    assert summary["quarantined_by_rule"] == {"json": 1}
 
 
 # Integration: the real raw_phi tables (needs: make up) ----------------------------------------
@@ -229,13 +268,36 @@ def conn() -> Iterator[psycopg.Connection[TupleRow]]:
         yield connection
 
 
+TWO_TYPES = ("Patient", "Encounter")
+
+
+def _accounting(conn: psycopg.Connection[TupleRow]) -> dict[str, tuple[int, int, int, bool]]:
+    rows = conn.execute(
+        "SELECT resource_type, exported_lines, raw_rows, quarantined_rows, matched"
+        " FROM ops.resource_accounting WHERE source = %s AND run_id = %s",
+        (TEST_SOURCE, RUN),
+    ).fetchall()
+    return {row[0]: tuple(row[1:]) for row in rows}
+
+
+def _quarantine(conn: psycopg.Connection[TupleRow]) -> list[tuple[str, str | None, str]]:
+    return [
+        (row[0], row[1], row[2])
+        for row in conn.execute(
+            "SELECT resource_type, resource_id, rule FROM raw_phi.fhir_quarantine"
+            " WHERE source = %s ORDER BY resource_type, resource_id, rule",
+            (TEST_SOURCE,),
+        ).fetchall()
+    ]
+
+
 @pytest.mark.integration
 def test_load_run_replaces_the_source_rows(conn: psycopg.Connection[TupleRow]) -> None:
     s3 = _bucket()
     land_run(s3, source=TEST_SOURCE)
-    assert load_run(conn, s3, TEST_SOURCE, RUN) == {"Encounter": 1, "Patient": 2}
-    # A second load of the same run replaces rows instead of adding them.
-    assert load_run(conn, s3, TEST_SOURCE, RUN) == {"Encounter": 1, "Patient": 2}
+    for _ in range(2):  # a second load of the same run replaces rows instead of adding them
+        loaded = load_run(conn, s3, TEST_SOURCE, RUN, TWO_TYPES)
+        assert loaded == LoadSummary({"Encounter": 1, "Patient": 2}, {})
 
     patients = conn.execute(
         "SELECT resource_id, birth_date, gender, resource ->> 'id' FROM raw_phi.fhir_patient"
@@ -251,17 +313,100 @@ def test_load_run_replaces_the_source_rows(conn: psycopg.Connection[TupleRow]) -
         (TEST_SOURCE,),
     ).fetchone()
     assert encounter == ("p-1", datetime(2019, 5, 2, 10, tzinfo=UTC), None, RUN)
+    assert _accounting(conn) == {"Encounter": (1, 1, 0, True), "Patient": (2, 2, 0, True)}
+
+
+def _patient(pid: str, birth: str, **extra: Any) -> dict[str, Any]:
+    return {"resourceType": "Patient", "id": pid, "birthDate": birth, **extra}
+
+
+def _encounter(eid: str, patient: str | None, start: str, end: str | None = None) -> dict[str, Any]:
+    resource: dict[str, Any] = {"resourceType": "Encounter", "id": eid, "period": {"start": start}}
+    if patient:
+        resource["subject"] = {"reference": f"Patient/{patient}"}
+    if end:
+        resource["period"]["end"] = end
+    return resource
+
+
+def _condition(cid: str, patient: str, encounter: str, onset: str) -> dict[str, Any]:
+    return {
+        "resourceType": "Condition",
+        "id": cid,
+        "subject": {"reference": f"Patient/{patient}"},
+        "encounter": {"reference": f"Encounter/{encounter}"},
+        "onsetDateTime": onset,
+    }
 
 
 @pytest.mark.integration
-def test_load_run_fails_on_a_resource_it_cannot_flatten(
-    conn: psycopg.Connection[TupleRow],
-) -> None:
+def test_load_run_quarantines_by_rule_and_balances(conn: psycopg.Connection[TupleRow]) -> None:
+    files = {
+        "Patient": [
+            _patient("p-1", "1970-03-04"),
+            _patient("p-dead", "1980-01-02", deceasedDateTime="1979-06-01T00:00:00Z"),
+            _patient("p-1", "1970-03-04"),  # duplicate_id
+            _patient("p-bad", "1980-02-30"),  # date
+        ],
+        "Encounter": [
+            _encounter("e-ok", "p-1", "2019-05-02T10:00:00Z", "2019-05-02T11:00:00Z"),
+            _encounter("e-none", None, "2019-05-02T10:00:00Z"),  # missing_patient
+            _encounter("e-orphan", "p-9", "2019-05-02T10:00:00Z"),  # orphan_patient
+            _encounter("e-dead", "p-dead", "2019-05-02T10:00:00Z"),  # orphan: p-dead moved
+            _encounter("e-back", "p-1", "2019-05-02T10:00:00Z", "2019-05-01T10:00:00Z"),
+            _encounter("e-early", "p-1", "1960-01-01T10:00:00Z"),  # event_before_birth
+            _encounter("e-birthday", "p-1", "1970-03-03T23:00:00Z"),  # within a day: kept
+        ],
+        "Condition": [
+            _condition("c-ok", "p-1", "e-ok", "2019-05-02T10:00:00Z"),
+            _condition("c-cascade", "p-1", "e-back", "2019-05-02T10:00:00Z"),  # orphan_encounter
+        ],
+    }
     s3 = _bucket()
-    broken = {**PATIENTS[0], "birthDate": "1970-02-30"}
-    land_run(s3, files={"Patient": [broken]}, source=TEST_SOURCE)
-    with pytest.raises(RejectedResourceError):
-        load_run(conn, s3, TEST_SOURCE, RUN)
+    land_run(s3, files=files, source=TEST_SOURCE)
+    loaded = load_run(conn, s3, TEST_SOURCE, RUN, tuple(files))
+
+    assert loaded.rows_by_type == {"Condition": 1, "Encounter": 2, "Patient": 1}
+    assert loaded.quarantined_by_rule == {
+        "date": 1,
+        "death_before_birth": 1,
+        "duplicate_id": 1,
+        "encounter_end_before_start": 1,
+        "event_before_birth": 1,
+        "missing_patient": 1,
+        "orphan_encounter": 1,
+        "orphan_patient": 2,
+    }
+    assert _quarantine(conn) == [
+        ("Condition", "c-cascade", "orphan_encounter"),
+        ("Encounter", "e-back", "encounter_end_before_start"),
+        ("Encounter", "e-dead", "orphan_patient"),
+        ("Encounter", "e-early", "event_before_birth"),
+        ("Encounter", "e-none", "missing_patient"),
+        ("Encounter", "e-orphan", "orphan_patient"),
+        ("Patient", "p-1", "duplicate_id"),
+        ("Patient", "p-bad", "date"),
+        ("Patient", "p-dead", "death_before_birth"),
+    ]
+    assert _accounting(conn) == {
+        "Condition": (2, 1, 1, True),
+        "Encounter": (7, 2, 5, True),
+        "Patient": (4, 1, 3, True),
+    }
+    flattening = conn.execute(
+        "SELECT landing_key, line_number FROM raw_phi.fhir_quarantine"
+        " WHERE source = %s AND rule = 'date'",
+        (TEST_SOURCE,),
+    ).fetchone()
+    assert flattening == (f"{TEST_SOURCE}/bulk/{RUN}/Patient/00001.ndjson.gz", 4)
+
+
+@pytest.mark.integration
+def test_load_run_needs_every_expected_type(conn: psycopg.Connection[TupleRow]) -> None:
+    s3 = _bucket()
+    land_run(s3, files={"Patient": PATIENTS}, source=TEST_SOURCE)
+    with pytest.raises(RuntimeError, match="DQ-01: the export lists no Encounter"):
+        load_run(conn, s3, TEST_SOURCE, RUN, TWO_TYPES)
 
 
 @pytest.mark.integration
@@ -269,8 +414,6 @@ def test_load_run_fails_on_a_resource_it_cannot_flatten(
 def test_raw_tables_are_steward_only(
     conn: psycopg.Connection[TupleRow], role: str, allowed: bool
 ) -> None:
-    for spec in SPECS.values():
-        row = conn.execute(
-            "SELECT has_table_privilege(%s, %s, 'SELECT')", (role, spec.table)
-        ).fetchone()
-        assert row == (allowed,), spec.table
+    for table in [spec.table for spec in SPECS.values()] + ["raw_phi.fhir_quarantine"]:
+        row = conn.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (role, table)).fetchone()
+        assert row == (allowed,), table
