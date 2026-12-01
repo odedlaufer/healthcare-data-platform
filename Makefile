@@ -23,6 +23,7 @@ PHI_SAMPLE_RATE ?= 0.02
 PHI_SEED ?= 20261104
 MIMIC_RELEASE ?= 2.1.0
 FHIR_EXPORT_SINCE ?=
+FHIR_FLATTEN_RUN ?=
 # SHA-256 of the release's SHA256SUMS.txt, pinned when the release was adopted.
 MIMIC_SUMS_SHA256 ?= 582688e274af7523f4db1cdebcd88395628a0256084bc0cc20b14884a418b69c
 # As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
@@ -31,7 +32,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -88,6 +89,9 @@ mimic: up ## Download the MIMIC-IV demo on FHIR into the landing zone, checksum-
 
 fhir-export: up fhir-up ## Export Hospital A from HAPI into the landing zone (FHIR_EXPORT_SINCE=instant for incremental)
 	uv run python -m ingest.bulk_export --source hospital_a $(if $(FHIR_EXPORT_SINCE),--since $(FHIR_EXPORT_SINCE))
+
+fhir-flatten: up ## Flatten the latest landed Hospital A export into raw_phi (FHIR_FLATTEN_RUN=run id)
+	uv run python -m ingest.raw_load --source hospital_a $(if $(FHIR_FLATTEN_RUN),--run $(FHIR_FLATTEN_RUN))
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
