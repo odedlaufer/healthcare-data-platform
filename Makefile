@@ -34,7 +34,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate clinic-b-land clinic-b-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-flatten clinic-b-land clinic-b-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -97,6 +97,9 @@ fhir-flatten: up ## Flatten the latest landed Hospital A export into raw_phi (FH
 
 fhir-validate: up fhir-up ## Validate a sample of the latest landed Hospital A export with HAPI (FHIR_VALIDATE_RATE, FHIR_VALIDATE_RUN)
 	uv run python -m ingest.validate --source hospital_a --rate $(FHIR_VALIDATE_RATE) $(if $(FHIR_VALIDATE_RUN),--run $(FHIR_VALIDATE_RUN))
+
+mimic-flatten: up ## Flatten the landed MIMIC-IV demo into raw_phi (MIMIC_RELEASE)
+	uv run python -m ingest.raw_load --source mimic --run $(MIMIC_RELEASE)
 
 clinic-b-land: up ## Land Clinic B's local extract as a nightly drop in the landing zone (FR-ING6)
 	uv run python -m ingest.clinic_b land data/clinic_b/patients.csv

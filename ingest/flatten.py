@@ -15,7 +15,8 @@ HAPI and the MIMIC-IV demo:
 - A coded element gives the system, code and display of its first coding.
 
 A resource that cannot be flattened raises ``RejectedResourceError`` with a rule name, which
-resource accounting (FR-ING4) turns into a quarantined row.
+resource accounting (FR-ING4) turns into a quarantined row. A resource type without a spec
+(``other_spec``) is kept whole in raw_phi.fhir_other_resource.
 """
 
 import base64
@@ -25,6 +26,7 @@ import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import cache
 from typing import Any
 
 import polars as pl
@@ -533,6 +535,45 @@ SPECS: dict[str, TableSpec] = {
         ),
     )
 }
+
+
+OTHER_TABLE = "raw_phi.fhir_other_resource"
+
+
+def _patient_of(resource: Resource) -> str | None:
+    """The patient a resource of any type is about, when ``subject`` or ``patient`` points to a
+    Patient; a subject of another type (a Group, a Location) gives None."""
+    for element in ("subject", "patient"):
+        reference = resource.get(element)
+        if isinstance(reference, dict) and "Patient/" in str(reference.get("reference", "")):
+            return reference_id(reference, "Patient")
+    return None
+
+
+def other_resource(resource: Resource) -> Row:
+    return {
+        "resource_type": text(resource.get("resourceType")),
+        "patient_id": _patient_of(resource),
+    }
+
+
+@cache
+def other_spec(resource_type: str) -> TableSpec:
+    """A resource type without typed columns (in MIMIC: Medication, MedicationAdministration,
+    MedicationDispense, MedicationStatement, Location, Organization, Specimen). It is kept whole
+    in raw_phi.fhir_other_resource, with its patient, so resource accounting stays exact; the
+    CDM models decide which types need typed columns (Phase 4)."""
+    return TableSpec(
+        resource_type,
+        OTHER_TABLE,
+        {"resource_type": pl.String(), "patient_id": pl.String()},
+        other_resource,
+    )
+
+
+def spec_for(resource_type: str) -> TableSpec:
+    """The typed spec of a resource type, or the catch-all one."""
+    return SPECS.get(resource_type) or other_spec(resource_type)
 
 
 # Rows and frames ---------------------------------------------------------------------------

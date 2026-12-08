@@ -17,7 +17,9 @@ from ingest.flatten import (
     flatten_line,
     flatten_lines,
     instant,
+    other_spec,
     reference_id,
+    spec_for,
     to_copy_csv,
     to_frame,
 )
@@ -536,3 +538,36 @@ def test_copy_csv_quotes_text_with_commas_quotes_and_newlines() -> None:
     assert fields["note_text"] == 'He said "hi",\nthen left.'
     assert fields["encounter_id"] == "e-1"
     assert "d-1,,," in payload  # NULL version_id and last_updated: empty, unquoted
+
+
+def test_spec_for_falls_back_to_the_catch_all_table() -> None:
+    assert spec_for("Patient") is SPECS["Patient"]
+    other = spec_for("MedicationAdministration")
+    assert other is other_spec("MedicationAdministration")
+    assert other.table == "raw_phi.fhir_other_resource"
+    assert list(other.schema) == [
+        "source",
+        "resource_id",
+        "version_id",
+        "last_updated",
+        "run_id",
+        "resource_type",
+        "patient_id",
+        "resource",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("resource", "patient_id"),
+    [
+        ({"subject": {"reference": "Patient/p-1"}}, "p-1"),
+        ({"patient": {"reference": "Patient/p-2"}}, "p-2"),
+        ({"subject": {"reference": "Group/g-1"}}, None),
+        ({"subject": {"display": "someone"}}, None),
+        ({}, None),
+    ],
+)
+def test_other_types_keep_their_patient(resource: dict[str, Any], patient_id: str | None) -> None:
+    line = json.dumps({"resourceType": "MedicationAdministration", "id": "m-1", **resource})
+    row = flatten_line(spec_for("MedicationAdministration"), line, SOURCE, RUN)
+    assert (row["resource_type"], row["patient_id"]) == ("MedicationAdministration", patient_id)
