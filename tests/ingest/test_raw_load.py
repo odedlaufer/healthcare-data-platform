@@ -19,6 +19,7 @@ from ingest.flatten import SPECS, other_spec
 from ingest.raw_load import (
     LoadSummary,
     flatten_file,
+    iter_lines,
     latest_run,
     load_manifest,
     load_run,
@@ -231,6 +232,58 @@ def test_release_manifest_needs_landed_checksums() -> None:
         release_manifest(s3, "2.1.0")
     with pytest.raises(FileNotFoundError, match="make mimic"):
         release_manifest(_bucket(), "2.1.0")
+
+
+def test_flatten_file_numbers_lines_from_the_batch_start() -> None:
+    _, rejected = flatten_file(SPECS["Patient"], ["{bad"], SOURCE, RUN, "k", set(), 50_001)
+    assert rejected[0].line_number == 50_001
+
+
+def test_iter_lines_streams_and_checks_the_count_at_the_end() -> None:
+    s3 = _bucket()
+    output = land_run(s3)["outputs"][0]
+    lines = iter_lines(s3, output)
+    assert json.loads(next(lines))["id"] == "p-1"  # read before the whole file is
+    assert len(list(lines)) == 1
+    with pytest.raises(ValueError, match="2 lines, manifest says 3"):
+        list(iter_lines(s3, {**output, "lines": 3}))
+
+
+def test_load_manifest_flattens_large_files_in_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each batch is copied before the next is read; lines keep their file position."""
+    monkeypatch.setattr(raw_load, "BATCH_LINES", 2)
+    lines = [json.dumps({"resourceType": "Patient", "id": f"p-{n}"}) for n in range(5)]
+    lines[3] = "{bad"
+    monkeypatch.setattr(raw_load, "iter_lines", lambda s3, output: iter(lines))
+    copied: list[int] = []
+    rejected_lines: list[int] = []
+    monkeypatch.setattr(
+        raw_load, "copy_frame", lambda conn, spec, frame: copied.append(frame.height)
+    )
+    monkeypatch.setattr(
+        raw_load,
+        "copy_rejected",
+        lambda conn, source, run, items: rejected_lines.extend(i.line_number for i in items),
+    )
+
+    class StopAfterCopyError(Exception):
+        pass
+
+    def stop(*args: Any) -> None:
+        raise StopAfterCopyError
+
+    monkeypatch.setattr(raw_load, "apply_rules", stop)
+
+    class FakeConn:
+        def execute(self, *args: Any) -> None:
+            return None
+
+    manifest = {"outputs": [{"type": "Patient", "key": "k", "lines": None}]}
+    no_bucket: Any = None
+    with pytest.raises(StopAfterCopyError):
+        load_manifest(FakeConn(), no_bucket, SOURCE, RUN, manifest, ("Patient",))  # type: ignore[arg-type]
+    assert copied == [2, 1, 1]
+    assert rejected_lines == [4]
 
 
 def test_flatten_file_keeps_other_types_whole() -> None:

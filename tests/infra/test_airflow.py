@@ -17,6 +17,13 @@ pytestmark = pytest.mark.airflow
 BASE_URL = os.environ.get("HDP_AIRFLOW_URL", "http://127.0.0.1:48080")
 SMOKE_DAG = "hdp_smoke"
 WORKER_DAG = "hdp_worker_check"
+INGEST_DAG = "fhir_ingest"
+# Each source's tasks, in order (FR-AF1).
+INGEST_CHAINS = (
+    ("hospital_a_export", "hospital_a_validate", "hospital_a_flatten"),
+    ("mimic_download", "mimic_validate", "mimic_flatten"),
+    ("clinic_b_load",),
+)
 COMPONENTS = ("metadatabase", "scheduler", "triggerer", "dag_processor")
 
 
@@ -61,7 +68,16 @@ def test_wrong_password_is_rejected() -> None:
 def test_dags_import_without_errors(token: str) -> None:
     assert _request("/api/v2/importErrors", token=token)["total_entries"] == 0
     dag_ids = {dag["dag_id"] for dag in _request("/api/v2/dags", token=token)["dags"]}
-    assert {SMOKE_DAG, WORKER_DAG} <= dag_ids
+    assert {SMOKE_DAG, WORKER_DAG, INGEST_DAG} <= dag_ids
+
+
+def test_fhir_ingest_runs_each_source_in_order(token: str) -> None:
+    tasks = _request(f"/api/v2/dags/{INGEST_DAG}/tasks", token=token)["tasks"]
+    downstream = {task["task_id"]: set(task["downstream_task_ids"]) for task in tasks}
+    assert set(downstream) == {task for chain in INGEST_CHAINS for task in chain}
+    for chain in INGEST_CHAINS:
+        for task, after in zip(chain, (*chain[1:], None), strict=True):
+            assert downstream[task] == ({after} if after else set()), task
 
 
 def _run_to_completion(dag_id: str, token: str, timeout: float = 120) -> str:

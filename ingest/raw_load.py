@@ -28,13 +28,15 @@ Usage (normally through `make fhir-flatten` and `make mimic-flatten`):
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import re
 import sys
 import time
 from collections import Counter
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
+from itertools import batched
 from typing import TYPE_CHECKING, Any
 
 import polars as pl
@@ -100,6 +102,9 @@ SOURCES = {
     ),
 }
 DEFAULT_RELEASE = "2.1.0"
+# Lines flattened and copied at a time: memory stays flat however large a landed file is
+# (MIMIC's chartevents is one file of over 600,000 lines; tasks run in a 2 GB container).
+BATCH_LINES = 50_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,18 +179,26 @@ def release_manifest(s3: "S3Client", release: str) -> dict[str, Any]:
     return {"since": None, "outputs": outputs}
 
 
-def read_lines(s3: "S3Client", output: dict[str, Any]) -> list[str]:
-    """A landed file's NDJSON lines, checked against its SHA-256 and, when the manifest has
-    it, its line count."""
+def iter_lines(s3: "S3Client", output: dict[str, Any]) -> Iterator[str]:
+    """A landed file's NDJSON lines, decompressed as they are read. The compressed file is
+    checked against its SHA-256 before the first line; when the manifest has a line count, it
+    is checked once the file is exhausted, so a consumer inside a transaction never commits a
+    short file. Lines split on newlines only; a last line without one still counts."""
     data = s3.get_object(Bucket=BUCKET, Key=output["key"])["Body"].read()
     if hashlib.sha256(data).hexdigest() != output["sha256"]:
         raise ValueError(f"{output['key']}: SHA-256 differs from the export manifest")
-    lines = gzip.decompress(data).decode("utf-8").split("\n")
-    if lines[-1] == "":
-        lines.pop()
-    if output["lines"] is not None and len(lines) != output["lines"]:
-        raise ValueError(f"{output['key']}: {len(lines)} lines, manifest says {output['lines']}")
-    return lines
+    count = 0
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as raw:
+        for line in io.TextIOWrapper(raw, encoding="utf-8", newline="\n"):
+            count += 1
+            yield line.removesuffix("\n")
+    if output["lines"] is not None and count != output["lines"]:
+        raise ValueError(f"{output['key']}: {count} lines, manifest says {output['lines']}")
+
+
+def read_lines(s3: "S3Client", output: dict[str, Any]) -> list[str]:
+    """A landed file's lines as a list; see ``iter_lines``."""
+    return list(iter_lines(s3, output))
 
 
 def _resource_id(line: str) -> str | None:
@@ -205,12 +218,14 @@ def flatten_file(
     run: str,
     key: str,
     seen: set[str],
+    first_line: int = 1,
 ) -> tuple[pl.DataFrame, list[Rejected]]:
-    """One landed file as a typed frame plus its rejected lines. ``seen`` holds the ids of
-    this type already loaded in the run: a repeated id is rejected, the first one kept."""
+    """Lines of one landed file, from line ``first_line``, as a typed frame plus the rejected
+    ones. ``seen`` holds the ids of this type already loaded in the run: a repeated id is
+    rejected, the first one kept."""
     rows = []
     rejected = []
-    for number, line in enumerate(lines, start=1):
+    for number, line in enumerate(lines, start=first_line):
         try:
             row = flatten_line(spec, line, source, run)
         except RejectedResourceError as error:
@@ -296,14 +311,15 @@ def load_manifest(
     seen: dict[str, set[str]] = {}
     for output in manifest["outputs"]:
         spec = spec_for(output["type"])
-        lines = read_lines(s3, output)
-        exported[output["type"]] += len(lines)
-        frame, rejected = flatten_file(
-            spec, lines, source, run, output["key"], seen.setdefault(output["type"], set())
-        )
-        copy_frame(conn, spec, frame)
-        copy_rejected(conn, source, run, rejected)
-        quarantined.update(item.rule for item in rejected)
+        ids = seen.setdefault(output["type"], set())
+        first_line = 1
+        for batch in batched(iter_lines(s3, output), BATCH_LINES):
+            exported[output["type"]] += len(batch)
+            frame, rejected = flatten_file(spec, batch, source, run, output["key"], ids, first_line)
+            copy_frame(conn, spec, frame)
+            copy_rejected(conn, source, run, rejected)
+            quarantined.update(item.rule for item in rejected)
+            first_line += len(batch)
     del seen
 
     for table in tables:
