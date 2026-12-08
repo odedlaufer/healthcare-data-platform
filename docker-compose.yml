@@ -240,6 +240,26 @@ services:
       hapi.fhir.mdm_enabled: "false"
       # Storage: no version history, so a reload overwrites instead of adding versions.
       hapi.fhir.resource_dbhistory_enabled: "false"
+      # Validation (FR-ING2): US Core 6.1.0, the version Synthea declares in meta.profile
+      # (exporter.fhir.us_core_version), plus the dependencies the validator needs at the
+      # versions US Core 6.1.0 names, because STORE_ONLY does not fetch dependencies: HL7
+      # terminology, extensions, and VSAC, whose value sets US Core imports (birth sex, OMB
+      # race and ethnicity).
+      # Fetched on first start and kept in hapi-db. STORE_ONLY gives the validator the
+      # profiles, code systems and value sets without installing SearchParameters, which would
+      # reindex every stored resource.
+      hapi.fhir.implementationguides.us_core.name: hl7.fhir.us.core
+      hapi.fhir.implementationguides.us_core.version: 6.1.0
+      hapi.fhir.implementationguides.us_core.installMode: STORE_ONLY
+      hapi.fhir.implementationguides.hl7_terminology.name: hl7.terminology.r4
+      hapi.fhir.implementationguides.hl7_terminology.version: 5.0.0
+      hapi.fhir.implementationguides.hl7_terminology.installMode: STORE_ONLY
+      hapi.fhir.implementationguides.extensions.name: hl7.fhir.uv.extensions.r4
+      hapi.fhir.implementationguides.extensions.version: 1.0.0
+      hapi.fhir.implementationguides.extensions.installMode: STORE_ONLY
+      hapi.fhir.implementationguides.vsac.name: us.nlm.vsac
+      hapi.fhir.implementationguides.vsac.version: 0.11.0
+      hapi.fhir.implementationguides.vsac.installMode: STORE_ONLY
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
     secrets:
       - source: hapi_db_password
