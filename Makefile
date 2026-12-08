@@ -19,6 +19,10 @@ CLINIC_B_SAMPLE_RATE ?= 0.15
 CLINIC_B_NOISE ?= medium
 CLINIC_B_SEED ?= 20261103
 CLINIC_B_UNIQUE_SEED ?= 20261102
+# Matching quality across noise levels and seeds (FR-MPI6): the defaults run last, so the
+# warehouse ends on them.
+MPI_SWEEP_SEEDS ?= 20261104 $(CLINIC_B_SEED)
+MPI_SWEEP_LEVELS ?= low high $(CLINIC_B_NOISE)
 PHI_SAMPLE_RATE ?= 0.02
 PHI_SEED ?= 20261104
 MIMIC_RELEASE ?= 2.1.0
@@ -34,7 +38,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -119,6 +123,16 @@ mpi-standardise: up ## Standardise Hospital A and Clinic B person records for ma
 
 mpi-match: up ## Link Hospital A and Clinic B into golden persons with Splink (FR-MPI2 to MPI5)
 	uv run python -m mpi.match
+
+mpi-score: up ## Score the current match against the ground truth into ops; fails below DQ-07 (FR-MPI6)
+	uv run python -m mpi.score --noise-level $(CLINIC_B_NOISE) --seed $(CLINIC_B_SEED) --gate
+
+mpi-sweep: up fhir-up ## Regenerate Clinic B per noise level and seed, then match and score each (FR-MPI6)
+	for seed in $(MPI_SWEEP_SEEDS); do for level in $(MPI_SWEEP_LEVELS); do \
+	  $(MAKE) --no-print-directory clinic-b clinic-b-land clinic-b-load mpi-standardise mpi-match CLINIC_B_NOISE=$$level CLINIC_B_SEED=$$seed \
+	  && uv run python -m mpi.score --noise-level $$level --seed $$seed || exit 1; \
+	done; done
+	uv run python -m mpi.score --report
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
