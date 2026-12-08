@@ -42,6 +42,10 @@ jmespath==1.1.0 \
     # via
     #   boto3
     #   botocore
+nicknames==1.0.1 \
+    --hash=sha256:0b599c1ebf6844c5a65659d46d024c46e9c2cf66b3046e119107e82a14598e6a \
+    --hash=sha256:30608a6a50086bb508e6d5f4fb618ef4f988d5604f73ec1ebcccbc92952f9de9
+    # via healthcare-data-platform
 polars==2.2.0 \
     --hash=sha256:892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f \
     --hash=sha256:fce26202b9b6c3b6f4139dccef29ed46303d9461d30d9dab9965cc552e44c8b1
