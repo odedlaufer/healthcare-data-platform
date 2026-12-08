@@ -15,14 +15,17 @@ from psycopg.rows import TupleRow
 
 from hdp_env import warehouse_dsn
 from ingest import raw_load
-from ingest.flatten import SPECS
+from ingest.flatten import SPECS, other_spec
 from ingest.raw_load import (
     LoadSummary,
     flatten_file,
     latest_run,
+    load_manifest,
     load_run,
     read_lines,
     read_manifest,
+    release_manifest,
+    release_type,
 )
 
 SOURCE = "hospital_a"
@@ -46,10 +49,15 @@ class FakeS3:
 
     def __init__(self, page_size: int = 1000) -> None:
         self.objects: dict[str, bytes] = {}
+        self.metadata: dict[str, dict[str, str]] = {}
         self.page_size = page_size
 
-    def put(self, key: str, body: bytes) -> None:
+    def put(self, key: str, body: bytes, metadata: dict[str, str] | None = None) -> None:
         self.objects[key] = body
+        self.metadata[key] = metadata or {}
+
+    def head_object(self, Bucket: str, Key: str) -> dict[str, Any]:  # noqa: N803 - boto3 names
+        return {"Metadata": self.metadata[Key]}
 
     def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:  # noqa: N803 - boto3 names
         return {"Body": io.BytesIO(self.objects[Key])}
@@ -158,11 +166,86 @@ def test_read_manifest_refuses_incremental_runs() -> None:
         read_manifest(s3, SOURCE, RUN)
 
 
-def test_read_manifest_refuses_types_without_a_flattener() -> None:
+def test_read_manifest_accepts_types_without_a_flattener() -> None:
     s3 = _bucket()
     land_run(s3, files={"Specimen": [{"resourceType": "Specimen", "id": "s-1"}]})
-    with pytest.raises(ValueError, match="Specimen"):
-        read_manifest(s3, SOURCE, RUN)
+    assert [o["type"] for o in read_manifest(s3, SOURCE, RUN)["outputs"]] == ["Specimen"]
+
+
+@pytest.mark.parametrize(
+    ("name", "resource_type"),
+    [
+        ("MimicPatient.ndjson.gz", "Patient"),
+        ("MimicEncounterICU.ndjson.gz", "Encounter"),
+        ("MimicObservationLabevents.ndjson.gz", "Observation"),
+        ("MimicMedication.ndjson.gz", "Medication"),
+        ("MimicMedicationMix.ndjson.gz", "Medication"),
+        ("MimicMedicationRequest.ndjson.gz", "MedicationRequest"),
+        ("MimicMedicationAdministrationICU.ndjson.gz", "MedicationAdministration"),
+        ("MimicMedicationStatementED.ndjson.gz", "MedicationStatement"),
+        ("MimicProcedureED.ndjson.gz", "Procedure"),
+        ("MimicSpecimen.ndjson.gz", "Specimen"),
+    ],
+)
+def test_release_type(name: str, resource_type: str) -> None:
+    assert release_type(name) == resource_type
+
+
+@pytest.mark.parametrize("name", ["Patient.ndjson.gz", "MimicFoo.ndjson.gz", "MimicPatient.csv"])
+def test_release_type_refuses_other_names(name: str) -> None:
+    with pytest.raises(ValueError, match="no resource type"):
+        release_type(name)
+
+
+def land_release(s3: Any, files: dict[str, list[dict[str, Any]]], release: str = "2.1.0") -> None:
+    """Land files the way sources.mimic does: as published, SHA-256 in the metadata."""
+    for name, resources in files.items():
+        data = gzip.compress(_ndjson(resources), mtime=0)
+        key = f"mimic_iv_demo/v{release}/{name}"
+        s3.put(key, data, {"sha256": hashlib.sha256(data).hexdigest()})
+
+
+def test_release_manifest_lists_the_landed_files() -> None:
+    s3 = _bucket()
+    land_release(
+        s3,
+        {
+            "MimicPatient.ndjson.gz": PATIENTS,
+            "MimicSpecimen.ndjson.gz": [{"resourceType": "Specimen", "id": "s-1"}],
+        },
+    )
+    s3.put("mimic_iv_demo/v2.1.0/README.txt", b"not data")
+    manifest = release_manifest(s3, "2.1.0")
+    assert manifest["since"] is None
+    assert [(o["type"], o["lines"]) for o in manifest["outputs"]] == [
+        ("Patient", None),
+        ("Specimen", None),
+    ]
+    assert read_lines(s3, manifest["outputs"][0]) == [json.dumps(p) for p in PATIENTS]
+
+
+def test_release_manifest_needs_landed_checksums() -> None:
+    s3 = _bucket()
+    s3.put("mimic_iv_demo/v2.1.0/MimicPatient.ndjson.gz", b"x")
+    with pytest.raises(ValueError, match="sha256"):
+        release_manifest(s3, "2.1.0")
+    with pytest.raises(FileNotFoundError, match="make mimic"):
+        release_manifest(_bucket(), "2.1.0")
+
+
+def test_flatten_file_keeps_other_types_whole() -> None:
+    lines = [
+        json.dumps(
+            {"resourceType": "Specimen", "id": "s-1", "subject": {"reference": "Patient/p-1"}}
+        ),
+        json.dumps({"resourceType": "Specimen", "id": "s-2", "subject": {"reference": "Group/g"}}),
+    ]
+    frame, rejected = flatten_file(other_spec("Specimen"), lines, SOURCE, RUN, "k", set())
+    assert rejected == []
+    assert frame.select("resource_type", "resource_id", "patient_id").rows() == [
+        ("Specimen", "s-1", "p-1"),
+        ("Specimen", "s-2", None),
+    ]
 
 
 def test_read_lines_checks_the_checksum() -> None:
@@ -247,7 +330,7 @@ def test_main_prints_the_summary(monkeypatch: pytest.MonkeyPatch, capsys: Any) -
 
     monkeypatch.setattr(psycopg, "connect", lambda dsn: FakeConn())
     loaded = LoadSummary({"Patient": 2, "Encounter": 1}, {"json": 1})
-    monkeypatch.setattr(raw_load, "load_run", lambda conn, s3, source, run: loaded)
+    monkeypatch.setattr(raw_load, "load_manifest", lambda *args: loaded)
     assert raw_load.main(["--source", SOURCE]) == 0
     summary = json.loads(capsys.readouterr().out)
     assert (summary["run"], summary["rows"], summary["quarantined"]) == (RUN, 3, 1)
@@ -402,6 +485,30 @@ def test_load_run_quarantines_by_rule_and_balances(conn: psycopg.Connection[Tupl
 
 
 @pytest.mark.integration
+def test_a_release_loads_types_without_typed_columns(conn: psycopg.Connection[TupleRow]) -> None:
+    s3 = _bucket()
+    specimen = {"resourceType": "Specimen", "id": "s-1", "subject": {"reference": "Patient/p-1"}}
+    land_release(
+        s3, {"MimicPatient.ndjson.gz": PATIENTS, "MimicSpecimen.ndjson.gz": [specimen]}, "9.9.9"
+    )
+    manifest = release_manifest(s3, "9.9.9")
+    loaded = load_manifest(conn, s3, TEST_SOURCE, "9.9.9", manifest, ("Patient",))
+    assert loaded.rows_by_type == {"Patient": 2, "Specimen": 1}
+    other = conn.execute(
+        "SELECT resource_type, resource_id, patient_id, run_id FROM raw_phi.fhir_other_resource"
+        " WHERE source = %s",
+        (TEST_SOURCE,),
+    ).fetchall()
+    assert other == [("Specimen", "s-1", "p-1", "9.9.9")]
+    accounting = conn.execute(
+        "SELECT resource_type, exported_lines, raw_rows, matched FROM ops.resource_accounting"
+        " WHERE source = %s AND run_id = '9.9.9' ORDER BY 1",
+        (TEST_SOURCE,),
+    ).fetchall()
+    assert accounting == [("Patient", 2, 2, True), ("Specimen", 1, 1, True)]
+
+
+@pytest.mark.integration
 def test_load_run_needs_every_expected_type(conn: psycopg.Connection[TupleRow]) -> None:
     s3 = _bucket()
     land_run(s3, files={"Patient": PATIENTS}, source=TEST_SOURCE)
@@ -414,6 +521,7 @@ def test_load_run_needs_every_expected_type(conn: psycopg.Connection[TupleRow]) 
 def test_raw_tables_are_steward_only(
     conn: psycopg.Connection[TupleRow], role: str, allowed: bool
 ) -> None:
-    for table in [spec.table for spec in SPECS.values()] + ["raw_phi.fhir_quarantine"]:
+    tables = [spec.table for spec in SPECS.values()]
+    for table in [*tables, "raw_phi.fhir_quarantine", "raw_phi.fhir_other_resource"]:
         row = conn.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (role, table)).fetchone()
         assert row == (allowed,), table

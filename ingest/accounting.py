@@ -22,7 +22,8 @@ raw_phi.fhir_quarantine, with the rule that sent it there. Lines are quarantined
   local date and an event an instant in UTC, so only an event more than a day before the
   birth date is certainly before birth.
 
-Accounting then records, per resource type, exported lines, raw rows and quarantined rows in
+Accounting then records, per resource type, exported lines, raw rows (in its typed table, or in
+raw_phi.fhir_other_resource for a type without one) and quarantined rows in
 ops.resource_accounting; the run fails unless they balance (DQ-03).
 """
 
@@ -250,6 +251,12 @@ def record_accounting(
             (source, run),
         ).fetchone()
         raw[resource_type] = int(row[0]) if row else 0
+    for resource_type, count in conn.execute(
+        "SELECT resource_type, count(*) FROM raw_phi.fhir_other_resource"
+        " WHERE source = %s AND run_id = %s GROUP BY resource_type",
+        (source, run),
+    ).fetchall():
+        raw[str(resource_type)] = int(count)
     quarantined = {
         str(resource_type): int(count)
         for resource_type, count in conn.execute(
