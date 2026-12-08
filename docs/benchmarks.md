@@ -82,3 +82,34 @@ transposed date of birth and a missing phone. No run linked a wrong patient.
   two strong exact fields, so these scores are an upper bound for real data.
 - Nickname noise reached only 1 or 2 pairs per run, because few Synthea given names are in
   the generator's nickname table; the alias comparison is unit-tested but barely measured.
+
+## Phase 3: de-identification (2026-12-08)
+
+Same machine as Phase 1, at the laptop scale of ADR-007: 2,694 golden persons (2,294
+Hospital A, 300 Clinic B only, 100 MIMIC).
+
+| Stage | Command | Time | Output |
+| --- | --- | --- | --- |
+| Pseudonyms, date shifts, generalisation | `make deid-build` | 2 min 17 s | 2,694 persons (52 aged 90 or more); 2,737,322 record keys; 2,733,196 rows in 6 tables, 0 shift errors |
+| Note scrubbing, 2,000-note sample | `make deid-notes DEID_NOTES_LIMIT=2000` | 13.8 s | 145 notes/s including model loading; nothing written |
+| Note scrubbing | `make deid-notes` | 8 min 18 s | 142,920 notes, 287 notes/s with 12 workers; none dropped |
+| PHI leak scan | `make deid-scan` | 33 s | 154 columns, 129,264 distinct values, 0 findings; 0 of 9,026 planted values found |
+| **Total, without the sample** | | **11 min 7 s** | |
+
+Rows per table: observation 2,032,146; procedure 307,681; encounter 143,557; medication
+request 130,409; condition 86,141; immunization 33,262. Every table balanced (raw =
+de-identified + no person, with no rows lacking a person).
+
+### Notes
+
+- Note scrubbing dominates. Each worker loads its own spaCy model (`en_core_web_md`, an
+  estimated 300 MB, not measured), so the rate depends on the workers memory allows: the
+  default is the CPU count less 2 (12 here). The Airflow worker container has 2 GB, which
+  fits about 4 workers; the `mpi_deid_omop` DAG (FR-AF2) decides between fewer workers and
+  more memory.
+- The first leak scan found 9 values in terminology columns (5 RxNorm drug names with FDA
+  application numbers, 4 MIMIC observation names such as "GI #1 Tube Place Check"). Both
+  were false positives of the deterministic patterns, fixed before the run above.
+- The planted PHI follows a few sentence templates. The scrubber does not use them (generic
+  patterns and Presidio's named-entity model), but the scan proves it only against these
+  formats.
