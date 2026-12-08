@@ -51,3 +51,34 @@ projects were paused during the run.
 
 Every output line of the run was timestamped (`date +%H:%M:%S`), and stage times are the gaps
 between the first line of consecutive stages.
+
+## Phase 3: patient matching across noise levels (2026-12-08)
+
+Command: `make mpi-sweep`. For each Clinic B generator seed and noise level, Clinic B is
+regenerated from Hospital A, landed, loaded, standardised and matched (Splink 5, automatic
+link at 0.99, review from 0.80), then scored against `truth.patient_links` into
+`ops.match_score` (FR-MPI6). 300 true pairs and 300 Clinic B-only patients per run; about
+65 s per run, 6 min 30 s in all.
+
+| Noise | Seed | Links | Correct | Precision | Recall | In review | DQ-07 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| low | 20261103 | 300 | 300 | 1.0000 | 1.0000 | 0 | pass |
+| low | 20261104 | 300 | 300 | 1.0000 | 1.0000 | 0 | pass |
+| medium | 20261103 | 300 | 300 | 1.0000 | 1.0000 | 0 | pass |
+| medium | 20261104 | 300 | 300 | 1.0000 | 1.0000 | 0 | pass |
+| high | 20261103 | 298 | 298 | 1.0000 | 0.9933 | 0 | pass |
+| high | 20261104 | 300 | 300 | 1.0000 | 1.0000 | 0 | pass |
+
+The two pairs missed at high noise scored below the review threshold; each carried a typo, a
+transposed date of birth and a missing phone. No run linked a wrong patient.
+
+### What this does and does not show
+
+- The thresholds are not tuned to one noise level: the same model and thresholds pass DQ-07
+  at all three levels and both seeds (PRD risk: overfitting to injected noise).
+- The generator's noise is milder than real registries: it never changes a ZIP code or a
+  phone digit, never adds a second Clinic B record for one person, and never creates
+  look-alike people (twins, shared households, common names). Every true pair keeps at least
+  two strong exact fields, so these scores are an upper bound for real data.
+- Nickname noise reached only 1 or 2 pairs per run, because few Synthea given names are in
+  the generator's nickname table; the alias comparison is unit-tested but barely measured.
