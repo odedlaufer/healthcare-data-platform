@@ -42,7 +42,7 @@ import httpx
 import psycopg
 from psycopg.rows import TupleRow
 
-from hdp_env import warehouse_dsn
+from hdp_env import fhir_url, warehouse_dsn
 from ingest.landing import landing_client
 from ingest.raw_load import latest_run, read_lines, read_manifest
 
@@ -323,7 +323,7 @@ def below_threshold(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--fhir-url", default="http://127.0.0.1:48090/fhir")
+    parser.add_argument("--fhir-url", default=fhir_url(), help="default: HDP_FHIR_URL")
     parser.add_argument("--source", default="hospital_a", help="landing prefix of the source")
     parser.add_argument("--run", default=None, help="run id; omit for the latest full run")
     parser.add_argument("--rate", type=float, default=DEFAULT_RATE, help="sample rate, 0-1")

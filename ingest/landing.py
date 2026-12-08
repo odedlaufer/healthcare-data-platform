@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 import boto3
 from botocore.config import Config
 
-from hdp_env import secret
+from hdp_env import landing_endpoint, secret
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -13,11 +13,12 @@ if TYPE_CHECKING:
 BUCKET = "landing"
 
 
-def landing_client(endpoint_url: str = "http://127.0.0.1:48333") -> "S3Client":
-    """An S3 client for the landing zone, with the pipeline identity from .env."""
+def landing_client(endpoint_url: str | None = None) -> "S3Client":
+    """An S3 client for the landing zone (default ``HDP_S3_ENDPOINT``), with the pipeline
+    identity from the secrets."""
     return boto3.client(
         "s3",
-        endpoint_url=endpoint_url,
+        endpoint_url=endpoint_url or landing_endpoint(),
         aws_access_key_id=secret("S3_ACCESS_KEY"),
         aws_secret_access_key=secret("S3_SECRET_KEY"),
         region_name="us-east-1",

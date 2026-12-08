@@ -1,5 +1,5 @@
-"""Airflow (FR-AF*): every component is healthy, the API requires authentication, and a DAG
-runs end to end on the LocalExecutor."""
+"""Airflow (FR-AF*): every component is healthy, the API requires authentication, a DAG runs end
+to end on the LocalExecutor, and the worker runs the platform's own code against the stack."""
 
 import json
 import os
@@ -16,6 +16,7 @@ pytestmark = pytest.mark.airflow
 
 BASE_URL = os.environ.get("HDP_AIRFLOW_URL", "http://127.0.0.1:48080")
 SMOKE_DAG = "hdp_smoke"
+WORKER_DAG = "hdp_worker_check"
 COMPONENTS = ("metadatabase", "scheduler", "triggerer", "dag_processor")
 
 
@@ -60,20 +61,32 @@ def test_wrong_password_is_rejected() -> None:
 def test_dags_import_without_errors(token: str) -> None:
     assert _request("/api/v2/importErrors", token=token)["total_entries"] == 0
     dag_ids = {dag["dag_id"] for dag in _request("/api/v2/dags", token=token)["dags"]}
-    assert SMOKE_DAG in dag_ids
+    assert {SMOKE_DAG, WORKER_DAG} <= dag_ids
 
 
-def test_smoke_dag_runs_to_success(token: str) -> None:
-    path = f"/api/v2/dags/{SMOKE_DAG}"
+def _run_to_completion(dag_id: str, token: str, timeout: float = 120) -> str:
+    """Trigger a DAG run, wait for it to finish and return its state; the DAG is paused
+    again afterwards."""
+    path = f"/api/v2/dags/{dag_id}"
     _request(path, "PATCH", {"is_paused": False}, token)
     try:
         run = _request(f"{path}/dagRuns", "POST", {"logical_date": None}, token)
         run_path = f"{path}/dagRuns/{run['dag_run_id']}"
-        deadline = time.monotonic() + 120
-        state = run["state"]
+        deadline = time.monotonic() + timeout
+        state = str(run["state"])
         while state not in {"success", "failed"} and time.monotonic() < deadline:
             time.sleep(3)
-            state = _request(run_path, token=token)["state"]
-        assert state == "success"
+            state = str(_request(run_path, token=token)["state"])
+        return state
     finally:
         _request(path, "PATCH", {"is_paused": True}, token)
+
+
+def test_smoke_dag_runs_to_success(token: str) -> None:
+    assert _run_to_completion(SMOKE_DAG, token) == "success"
+
+
+def test_worker_runs_platform_code_against_the_stack(token: str) -> None:
+    """The platform's interpreter and mounted code import the pipeline and reach Postgres and
+    the landing zone by their names on the Compose network."""
+    assert _run_to_completion(WORKER_DAG, token) == "success"
