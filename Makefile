@@ -34,7 +34,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-flatten clinic-b-land clinic-b-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-flatten clinic-b-land clinic-b-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -53,8 +53,12 @@ up: secrets ## Start the core stack, create buckets and apply migrations
 	$(COMPOSE) run --rm airflow-db-init
 
 airflow-up: up ## Start Airflow on top of the core stack
+	$(COMPOSE) build airflow-init
 	$(COMPOSE) run --rm airflow-init
 	$(COMPOSE) up -d --wait $(AIRFLOW_SERVICES)
+
+airflow-requirements: ## Export the platform's locked runtime dependencies for the Airflow image
+	uv export --frozen --no-dev --no-emit-project --no-header --quiet -o airflow/requirements.txt
 
 fhir-up: secrets ## Start the HAPI FHIR source system (Hospital A EHR)
 	$(COMPOSE) up -d --build --wait hapi-db hapi
@@ -123,6 +127,8 @@ lint: ## Lint and check formatting (ruff)
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run python ohdsi/ddl/render_migration.py --check
+	uv export --frozen --no-dev --no-emit-project --no-header --quiet | diff -q - airflow/requirements.txt \
+		|| (echo "airflow/requirements.txt is out of date: run make airflow-requirements" && exit 1)
 
 format: ## Auto-fix lint issues and format (ruff)
 	uv run ruff check --fix .

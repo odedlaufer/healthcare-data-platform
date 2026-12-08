@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from hdp_env import fhir_url
 from ingest.landing import BUCKET, landing_client
 
 if TYPE_CHECKING:
@@ -205,7 +206,7 @@ def _delete_job(client: httpx.Client, status_url: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--fhir-url", default="http://127.0.0.1:48090/fhir")
+    parser.add_argument("--fhir-url", default=fhir_url(), help="default: HDP_FHIR_URL")
     parser.add_argument("--source", default="hospital_a", help="landing prefix for this source")
     parser.add_argument("--since", default=None, help="FHIR instant; omit for a full export")
     parser.add_argument("--workers", type=int, default=4)

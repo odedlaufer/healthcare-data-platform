@@ -2,7 +2,10 @@ name: hdp
 
 x-airflow: &airflow
   profiles: [airflow]
-  image: apache/airflow:3.4.0-python3.12
+  # Stock Airflow plus the platform's locked dependencies in /opt/hdp-venv (airflow/Dockerfile).
+  build:
+    context: airflow
+  image: hdp/airflow:3.4.0-python3.12-hdp
   user: "${AIRFLOW_UID:-50000}:0"
   environment:
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -19,15 +22,29 @@ x-airflow: &airflow
     AIRFLOW__CORE__FERNET_KEY_CMD: cat /run/secrets/airflow_fernet_key
     AIRFLOW__API__SECRET_KEY_CMD: cat /run/secrets/airflow_api_secret_key
     AIRFLOW__API_AUTH__JWT_SECRET_CMD: cat /run/secrets/airflow_jwt_secret
+    # Platform tasks: the interpreter and code they run with, and the services they reach by
+    # name (addresses only; hdp_env reads the platform's secrets from /run/secrets).
+    HDP_PYTHON: /opt/hdp-venv/bin/python
+    HDP_CODE: /opt/hdp
+    HDP_PG_HOST: postgres
+    HDP_PG_PORT: "5432"
+    HDP_S3_ENDPOINT: http://seaweedfs:8333
+    HDP_FHIR_URL: http://hapi:8080/fhir
   secrets:
     - airflow_db_password
     - airflow_fernet_key
     - airflow_api_secret_key
     - airflow_jwt_secret
     - airflow_admin_password
+    - postgres_password
+    - s3_access_key
+    - s3_secret_key
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro
     - airflow-logs:/opt/airflow/logs
+    - ./hdp_env:/opt/hdp/hdp_env:ro
+    - ./ingest:/opt/hdp/ingest:ro
+    - ./sources:/opt/hdp/sources:ro
   depends_on:
     postgres:
       condition: service_healthy
