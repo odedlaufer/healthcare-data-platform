@@ -40,7 +40,7 @@ PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             r"([A-Z]{0,3}-?\d{5,10})\b",
             re.IGNORECASE,
         ),
-        re.compile(r"\b[A-Z]{2,3}-?\d{6,8}\b"),
+        re.compile(r"\b(?!NDA|BLA)[A-Z]{2,3}-?\d{6,8}\b"),  # not FDA application numbers
     ),
     "DATE_TIME": (
         re.compile(r"(?<![\w/.-])\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})(?![\w/.-])"),
@@ -50,7 +50,7 @@ PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(rf"\b{_MONTH}\.? \d{{1,2}}(?:st|nd|rd|th)?,? \d{{4}}\b", re.IGNORECASE),
         re.compile(rf"\b\d{{1,2}} {_MONTH}\.?,? \d{{4}}\b", re.IGNORECASE),
     ),
-    "STREET_ADDRESS": (re.compile(rf"\b\d{{1,6}} (?:[A-Z][a-z]+ ){{1,3}}{_STREET}\b\.?"),),
+    "STREET_ADDRESS": (re.compile(rf"(?<![#\w])\d{{1,6}} (?:[A-Z][a-z]+ ){{1,3}}{_STREET}\b\.?"),),
     "AGE_90_PLUS": (re.compile(r"\b(9\d|1[0-4]\d)(?=[ -]?(?:years?|yrs?|y/?o)\b)", re.IGNORECASE),),
 }
 
