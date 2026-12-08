@@ -42,7 +42,7 @@ from ingest.flatten import (
     to_copy_csv,
     to_frame,
 )
-from ingest.landing import BUCKET, landing_client
+from ingest.landing import BUCKET, landing_client, list_keys
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -60,29 +60,9 @@ def run_prefix(source: str, run: str) -> str:
     return f"{source}/bulk/{run}/"
 
 
-def _keys(s3: "S3Client", prefix: str, delimiter: str | None = None) -> list[str]:
-    """Object keys (or, with a delimiter, common prefixes) under ``prefix``, every page."""
-    found: list[str] = []
-    token: str | None = None
-    while True:
-        args: dict[str, Any] = {"Bucket": BUCKET, "Prefix": prefix}
-        if delimiter:
-            args["Delimiter"] = delimiter
-        if token:
-            args["ContinuationToken"] = token
-        page = s3.list_objects_v2(**args)
-        if delimiter:
-            found += [item["Prefix"] for item in page.get("CommonPrefixes", [])]
-        else:
-            found += [item["Key"] for item in page.get("Contents", [])]
-        if not page.get("IsTruncated"):
-            return found
-        token = page["NextContinuationToken"]
-
-
 def is_complete(s3: "S3Client", source: str, run: str) -> bool:
     marker = run_prefix(source, run) + "_SUCCESS"
-    return marker in _keys(s3, marker)
+    return marker in list_keys(s3, marker)
 
 
 def _manifest(s3: "S3Client", source: str, run: str) -> dict[str, Any]:
@@ -95,7 +75,7 @@ def latest_run(s3: "S3Client", source: str) -> str:
     """The newest full run of ``source`` whose export finished (has ``_SUCCESS``). Incremental
     runs are skipped: they are loaded by FR-ING5 on top of a full run."""
     runs = sorted(
-        (prefix.rstrip("/").rsplit("/", 1)[-1] for prefix in _keys(s3, f"{source}/bulk/", "/")),
+        (prefix.rstrip("/").rsplit("/", 1)[-1] for prefix in list_keys(s3, f"{source}/bulk/", "/")),
         reverse=True,
     )
     for run in runs:
