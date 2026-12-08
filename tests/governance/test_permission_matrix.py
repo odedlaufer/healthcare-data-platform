@@ -184,3 +184,18 @@ def test_omop_cdm_tables_owned_by_engineer(conn: Conn) -> None:
 )
 def test_omop_cdm_read_access(conn: Conn, role: str, table: str, allowed: bool) -> None:
     assert _scalar(conn, "SELECT has_table_privilege(%s, %s, 'SELECT')", (role, table)) is allowed
+
+
+@pytest.mark.parametrize(
+    ("role", "allowed"),
+    [
+        ("engineer", True),
+        ("steward", False),
+        ("analyst", False),
+        ("researcher", False),
+        ("census_viewer", False),
+    ],
+)
+def test_only_engineer_can_create_temporary_tables(conn: Conn, role: str, allowed: bool) -> None:
+    query = "SELECT has_database_privilege(%s, current_database(), 'TEMPORARY')"
+    assert _scalar(conn, query, (role,)) is allowed

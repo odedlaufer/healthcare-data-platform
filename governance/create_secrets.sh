@@ -46,6 +46,7 @@ airflow_api_secret_key() { legacy airflow_api_secret_key || hex 32; }
 airflow_jwt_secret() { legacy airflow_jwt_secret || hex 32; }
 airflow_admin_password() { legacy_admin_password || hex 16; }
 hapi_db_password() { legacy hapi_db_password || hex 32; }
+deid_hmac_key() { hex 32; }
 
 ensure POSTGRES_PASSWORD postgres_password
 ensure S3_ACCESS_KEY s3_access_key
@@ -56,3 +57,4 @@ ensure AIRFLOW_API_SECRET_KEY airflow_api_secret_key
 ensure AIRFLOW_JWT_SECRET airflow_jwt_secret
 ensure AIRFLOW_ADMIN_PASSWORD airflow_admin_password
 ensure HAPI_DB_PASSWORD hapi_db_password
+ensure DEID_HMAC_KEY deid_hmac_key
