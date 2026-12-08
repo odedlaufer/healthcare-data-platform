@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "boto3>=1.44.15",
     "httpx>=0.29.0",
+    "nicknames>=1.0",
     "polars>=2.2.0",
     "psycopg[binary]>=3.3.9",
 ]
