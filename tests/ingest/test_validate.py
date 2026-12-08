@@ -22,6 +22,8 @@ from ingest.validate import (
     line_id,
     record,
     sample,
+    strip_profiles,
+    validate_manifest,
     validate_one,
     validate_run,
 )
@@ -279,7 +281,7 @@ def test_validate_run_validates_the_sample_of_every_file(monkeypatch: pytest.Mon
     monkeypatch.setattr(validate, "read_manifest", lambda s3, source, run: manifest)
     monkeypatch.setattr(
         validate,
-        "read_lines",
+        "iter_lines",
         lambda s3, output: [
             json.dumps({"resourceType": output["type"], "id": i}) for i in files[output["key"]]
         ],
@@ -312,7 +314,8 @@ def test_main_records_then_fails_under_the_threshold(
     recorded: list[Any] = []
     monkeypatch.setattr(validate, "landing_client", lambda: None)
     monkeypatch.setattr(validate, "latest_run", lambda s3, source: "RUN")
-    monkeypatch.setattr(validate, "validate_run", lambda *args: results)
+    monkeypatch.setattr(validate, "read_manifest", lambda s3, source, run: {"outputs": []})
+    monkeypatch.setattr(validate, "validate_manifest", lambda *args: results)
     monkeypatch.setattr(validate, "warehouse_dsn", lambda: "postgresql://unused")
     monkeypatch.setattr(validate, "record", lambda conn, *args: recorded.append(args))
 
@@ -329,6 +332,111 @@ def test_main_records_then_fails_under_the_threshold(
     assert json.loads(captured.out)["by_type"]["Encounter"]["pass_rate"] == 0.9
     assert "DQ-02" in captured.err
     assert recorded and recorded[0][0] == "hospital_a"
+    assert recorded[0][-1] == "declared"
+
+
+def test_main_validates_a_release_against_base_r4(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    calls: list[Any] = []
+    recorded: list[Any] = []
+    results = {"Patient": TypeResult("Patient", exported_lines=5, sampled=5, passed=5)}
+    monkeypatch.setattr(validate, "landing_client", lambda: None)
+    monkeypatch.setattr(validate, "release_manifest", lambda s3, release: {"release": release})
+
+    def fake_validate(*args: Any) -> dict[str, TypeResult]:
+        calls.append(args)
+        return results
+
+    monkeypatch.setattr(validate, "validate_manifest", fake_validate)
+    monkeypatch.setattr(validate, "warehouse_dsn", lambda: "postgresql://unused")
+    monkeypatch.setattr(validate, "record", lambda conn, *args: recorded.append(args))
+
+    class FakeConn:
+        def __enter__(self) -> "FakeConn":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr(psycopg, "connect", lambda dsn: FakeConn())
+    assert validate.main(["--source", "mimic"]) == 0
+    assert calls[0][2] == {"release": "2.1.0"}
+    assert calls[0][-1] is True  # base_r4
+    assert recorded[0][:2] == ("mimic", "2.1.0")
+    assert recorded[0][-1] == "base_r4"
+    assert json.loads(capsys.readouterr().out)["profiles"] == "base_r4"
+
+
+def test_strip_profiles_keeps_everything_else() -> None:
+    line = json.dumps(
+        {
+            "resourceType": "Patient",
+            "id": "p-1",
+            "meta": {"profile": ["http://mimic.mit.edu/fhir/mimic/StructureDefinition/x"], "v": 1},
+            "gender": "female",
+        }
+    )
+    assert json.loads(strip_profiles(line)) == {
+        "resourceType": "Patient",
+        "id": "p-1",
+        "meta": {"v": 1},
+        "gender": "female",
+    }
+    only_profile = json.dumps({"resourceType": "Patient", "id": "p", "meta": {"profile": ["x"]}})
+    assert json.loads(strip_profiles(only_profile)) == {"resourceType": "Patient", "id": "p"}
+    unprofiled = '{"resourceType":"Patient","id":"p"}'
+    assert strip_profiles(unprofiled) == unprofiled
+
+
+def test_every_type_gets_at_least_one_resource_validated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A type whose 1% sample is empty still has one resource checked: the one with the lowest
+    sample point, the same on every run."""
+    patients = [{"resourceType": "Patient", "id": f"p-{n}"} for n in range(5)]
+    organization = {"resourceType": "Organization", "id": "o-1"}
+    files = {"k/Patient": patients[:3], "k/Patient2": patients[3:], "k/Org": [organization]}
+    monkeypatch.setattr(
+        validate, "iter_lines", lambda s3, output: [json.dumps(r) for r in files[output["key"]]]
+    )
+    sent: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content)["id"])
+        return httpx.Response(200, json=_outcome())
+
+    manifest = {
+        "outputs": [
+            {"type": "Patient", "key": "k/Patient", "lines": None},
+            {"type": "Patient", "key": "k/Patient2", "lines": None},
+            {"type": "Organization", "key": "k/Org", "lines": None},
+        ]
+    }
+    no_bucket: Any = None
+    results = validate_manifest(_client(handler), no_bucket, manifest, rate=0.01, seed=7)
+    lowest = min(patients, key=lambda r: validate.sample_point("Patient", r["id"], 7))["id"]
+    assert sorted(sent) == sorted([lowest, "o-1"])
+    assert (results["Patient"].exported_lines, results["Patient"].sampled) == (5, 1)
+    assert (results["Organization"].sampled, results["Organization"].passed) == (1, 1)
+
+
+def test_validate_manifest_sends_resources_without_profiles_for_base_r4(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    resource = {"resourceType": "Patient", "id": "p-1", "meta": {"profile": ["http://x/P"]}}
+    monkeypatch.setattr(validate, "iter_lines", lambda s3, output: [json.dumps(resource)])
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=_outcome())
+
+    manifest = {"outputs": [{"type": "Patient", "key": "k", "lines": None}]}
+    no_bucket: Any = None
+    results = validate_manifest(_client(handler), no_bucket, manifest, rate=1.0, base_r4=True)
+    assert sent == [{"resourceType": "Patient", "id": "p-1"}]
+    assert (results["Patient"].exported_lines, results["Patient"].passed) == (1, 1)
 
 
 def test_main_refuses_a_rate_outside_zero_to_one() -> None:
@@ -354,13 +462,13 @@ def test_record_replaces_the_run_results(conn: psycopg.Connection[TupleRow]) -> 
     result.add(classify("Patient", "p-1", _outcome(*UNKNOWN_RACE_SYSTEM)))
     result.add(classify("Patient", "p-2", _outcome(_issue("error", "X", "Patient.name[0]"))))
     for _ in range(2):  # recording again replaces, rather than adds
-        record(conn, "test_validate", "RUN", 0.05, 7, [result])
+        record(conn, "test_validate", "RUN", 0.05, 7, [result], "base_r4")
 
     row = conn.execute(
-        "SELECT sampled, passed, terminology_unchecked, pass_rate FROM ops.fhir_validation"
-        " WHERE source = 'test_validate' AND run_id = 'RUN'"
+        "SELECT sampled, passed, terminology_unchecked, pass_rate, profiles"
+        " FROM ops.fhir_validation WHERE source = 'test_validate' AND run_id = 'RUN'"
     ).fetchone()
-    assert row == (2, 1, 1, 0.5)
+    assert row == (2, 1, 1, 0.5, "base_r4")
     issues = conn.execute(
         "SELECT severity, message_id, path, resources, issues FROM ops.fhir_validation_issue"
         " WHERE source = 'test_validate' ORDER BY message_id"

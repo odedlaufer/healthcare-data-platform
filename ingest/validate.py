@@ -1,4 +1,4 @@
-"""Validate a sample of a landed Bulk Data run with the HAPI FHIR validator (FR-ING2, DQ-02).
+"""Validate a sample of a landed FHIR source with the HAPI FHIR validator (FR-ING2, DQ-02).
 
 A resource is sampled when a hash of the seed, its type and its id falls under the sample rate
 (default 5%), so the sample does not depend on file order and the same resources are sampled
@@ -22,8 +22,15 @@ counts, and ops.fhir_validation_issue the error and warning issues grouped by me
 element path. The results are committed first; the run then fails if any type passes under
 the threshold (99%, DQ-02).
 
-Usage (normally through `make fhir-validate`):
+A published release (MIMIC) is validated against base FHIR R4: its ``meta.profile`` is set
+aside before sending, because its draft IG is built on US Core 4.0.0 and HAPI holds US Core
+6.1.0 for Hospital A. Base R4 still checks structure, cardinality, datatypes and required
+bindings. ops.fhir_validation records which profiles each run was held to (``declared`` or
+``base_r4``).
+
+Usage (normally through `make fhir-validate` and `make mimic-validate`):
     uv run python -m ingest.validate --source hospital_a [--run RUN] [--rate 0.05]
+    uv run python -m ingest.validate --source mimic [--run 2.1.0]
 """
 
 import argparse
@@ -44,7 +51,14 @@ from psycopg.rows import TupleRow
 
 from hdp_env import fhir_url, warehouse_dsn
 from ingest.landing import landing_client
-from ingest.raw_load import latest_run, read_lines, read_manifest
+from ingest.raw_load import (
+    DEFAULT_RELEASE,
+    SOURCES,
+    iter_lines,
+    latest_run,
+    read_manifest,
+    release_manifest,
+)
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -71,10 +85,15 @@ OUTCOME_STATUSES = frozenset({200, 400, 412, 422})
 # Sampling ----------------------------------------------------------------------------------
 
 
+def sample_point(resource_type: str, resource_id: str, seed: int) -> float:
+    """A resource's place in [0, 1), from a hash of seed, type and id."""
+    digest = hashlib.sha256(f"{seed}:{resource_type}/{resource_id}".encode()).digest()
+    return int.from_bytes(digest[:8], "big") / 2**64
+
+
 def is_sampled(resource_type: str, resource_id: str, seed: int, rate: float) -> bool:
     """Deterministic, order-independent sampling by hash of seed, type and id."""
-    digest = hashlib.sha256(f"{seed}:{resource_type}/{resource_id}".encode()).digest()
-    return int.from_bytes(digest[:8], "big") / 2**64 < rate
+    return sample_point(resource_type, resource_id, seed) < rate
 
 
 def line_id(line: str) -> str | None:
@@ -89,6 +108,18 @@ def line_id(line: str) -> str | None:
         return None
     value = resource.get("id") if isinstance(resource, dict) else None
     return str(value) if value else None
+
+
+def strip_profiles(line: str) -> str:
+    """The resource without ``meta.profile``, so the validator holds it to base FHIR R4."""
+    resource = json.loads(line)
+    meta = resource.get("meta")
+    if not isinstance(meta, dict) or "profile" not in meta:
+        return line
+    del meta["profile"]
+    if not meta:
+        del resource["meta"]
+    return json.dumps(resource, separators=(",", ":"))
 
 
 def sample(
@@ -236,21 +267,51 @@ def validate_run(
     seed: int = DEFAULT_SEED,
     workers: int = 8,
 ) -> dict[str, TypeResult]:
-    """Validate the sampled resources of every landed file of the run; results per type."""
-    manifest = read_manifest(s3, source, run)
+    """Validate the sampled resources of every landed file of a Bulk Data run."""
+    return validate_manifest(client, s3, read_manifest(s3, source, run), rate, seed, workers)
+
+
+def validate_manifest(
+    client: httpx.Client,
+    s3: "S3Client",
+    manifest: dict[str, Any],
+    rate: float = DEFAULT_RATE,
+    seed: int = DEFAULT_SEED,
+    workers: int = 8,
+    base_r4: bool = False,
+) -> dict[str, TypeResult]:
+    """Validate the sampled resources of every file in the manifest; results per type. With
+    ``base_r4``, declared profiles are set aside (``strip_profiles``). A type too small for
+    its sample to include anything (MIMIC has one Organization) has its resource with the
+    lowest sample point validated instead, so every exported type is checked at least once."""
     results: dict[str, TypeResult] = {}
+    first: dict[str, tuple[float, str, str]] = {}  # per type: lowest sample point, id, line
     with ThreadPoolExecutor(workers) as pool:
         for output in manifest["outputs"]:
             result = results.setdefault(output["type"], TypeResult(output["type"]))
-            result.exported_lines += output["lines"]
             resource_type = output["type"]
-            chosen = list(sample(read_lines(s3, output), resource_type, seed, rate))
+            chosen: list[tuple[str, str]] = []
+            for line in iter_lines(s3, output):  # one pass, so a large file is never held
+                result.exported_lines += 1
+                resource_id = line_id(line)
+                if resource_id is None:
+                    continue  # left to FR-ING4 quarantine
+                point = sample_point(resource_type, resource_id, seed)
+                if resource_type not in first or point < first[resource_type][0]:
+                    first[resource_type] = (point, resource_id, line)
+                if point < rate:
+                    chosen.append((resource_id, line))
             ids = [resource_id for resource_id, _ in chosen]
-            lines = [line for _, line in chosen]
+            lines = [strip_profiles(line) if base_r4 else line for _, line in chosen]
             for outcome in pool.map(
                 validate_one, [client] * len(chosen), [resource_type] * len(chosen), ids, lines
             ):
                 result.add(outcome)
+    for resource_type, result in results.items():
+        if result.sampled == 0 and resource_type in first:
+            _, resource_id, line = first[resource_type]
+            line = strip_profiles(line) if base_r4 else line
+            result.add(validate_one(client, resource_type, resource_id, line))
     return dict(sorted(results.items()))
 
 
@@ -264,8 +325,10 @@ def record(
     rate: float,
     seed: int,
     results: Sequence[TypeResult],
+    profiles: str = "declared",
 ) -> None:
-    """Replace the run's validation results in ops, inside the caller's transaction."""
+    """Replace the run's validation results in ops, inside the caller's transaction.
+    ``profiles`` is what the resources were held to: ``declared`` or ``base_r4``."""
     conn.execute("SET LOCAL ROLE engineer")
     for table in ("ops.fhir_validation_issue", "ops.fhir_validation"):
         conn.execute(
@@ -275,8 +338,8 @@ def record(
     for result in results:
         conn.execute(
             "INSERT INTO ops.fhir_validation (source, run_id, resource_type, sample_rate, seed,"
-            " exported_lines, sampled, passed, terminology_unchecked)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            " exported_lines, sampled, passed, terminology_unchecked, profiles)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 source,
                 run,
@@ -287,6 +350,7 @@ def record(
                 result.sampled,
                 result.passed,
                 result.terminology_unchecked,
+                profiles,
             ),
         )
         with conn.cursor() as cur:
@@ -324,8 +388,10 @@ def below_threshold(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--fhir-url", default=fhir_url(), help="default: HDP_FHIR_URL")
-    parser.add_argument("--source", default="hospital_a", help="landing prefix of the source")
-    parser.add_argument("--run", default=None, help="run id; omit for the latest full run")
+    parser.add_argument("--source", default="hospital_a", choices=sorted(SOURCES))
+    parser.add_argument(
+        "--run", default=None, help="run id or release; omit for the latest full run"
+    )
     parser.add_argument("--rate", type=float, default=DEFAULT_RATE, help="sample rate, 0-1")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--workers", type=int, default=8)
@@ -334,18 +400,29 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--rate must be in (0, 1]")
 
     started = time.monotonic()
+    source = SOURCES[args.source]
     s3 = landing_client()
-    run = args.run or latest_run(s3, args.source)
+    if source.kind == "release":
+        run = args.run or DEFAULT_RELEASE
+        manifest = release_manifest(s3, run)
+    else:
+        run = args.run or latest_run(s3, source.name)
+        manifest = read_manifest(s3, source.name, run)
+    base_r4 = source.kind == "release"
+    profiles = "base_r4" if base_r4 else "declared"
     base_url = args.fhir_url.rstrip("/") + "/"
     with httpx.Client(base_url=base_url, timeout=httpx.Timeout(120.0, connect=10.0)) as client:
-        results = validate_run(client, s3, args.source, run, args.rate, args.seed, args.workers)
+        results = validate_manifest(
+            client, s3, manifest, args.rate, args.seed, args.workers, base_r4
+        )
     with psycopg.connect(warehouse_dsn()) as conn:
-        record(conn, args.source, run, args.rate, args.seed, list(results.values()))
+        record(conn, source.name, run, args.rate, args.seed, list(results.values()), profiles)
 
     failing = below_threshold(results.values())
     summary = {
-        "source": args.source,
+        "source": source.name,
         "run": run,
+        "profiles": profiles,
         "sampled": sum(r.sampled for r in results.values()),
         "by_type": {
             name: {
