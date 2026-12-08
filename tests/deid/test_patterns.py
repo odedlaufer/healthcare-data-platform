@@ -72,6 +72,10 @@ def test_other_identifiers(text: str, entity: str, value: str) -> None:
         "Blood pressure 120/80 mm[Hg]; LOINC 8480-6.",
         "SNOMED 44054006: Diabetes mellitus type 2.",
         "<PERSON> can be reached at <PHONE_NUMBER>.",
+        "NDA020503 200 ACTUAT albuterol 0.09 MG/ACTUAT Metered Dose Inhaler [Proventil]",
+        "BLA125057 1 ML adalimumab 40 MG/ML Prefilled Syringe",
+        "GI #1 Tube Place Check",
+        "20 Gauge Dressing Change",
     ],
 )
 def test_clinical_text_is_left_alone(text: str) -> None:
