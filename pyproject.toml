@@ -23,6 +23,14 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "N", "S", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S311"]
 
+[tool.ty.environment]
+python-version = "3.12"
+
+# The folders `make typecheck` gives mypy. ty runs alongside mypy (`make typecheck-ty`) and is
+# not part of `make check` until it matches mypy's strict mode.
+[tool.ty.src]
+include = ["sources", "ingest", "mpi", "deid", "adt", "hdp_env", "tests", "ohdsi"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
@@ -38,8 +46,9 @@ markers = ["integration: needs the running Postgres (docker compose --profile co
 dev = [
     "boto3-stubs[s3]>=1.44.11",
     "mypy>=2.4.1",
-    "pre-commit>=4.7.0",
+    "prek>=0.3",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "ty>=1.0",
 ]
