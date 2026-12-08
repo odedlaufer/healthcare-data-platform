@@ -34,14 +34,14 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate down migrate psql vocab lint format typecheck test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 install: ## Install locked dependencies and git hooks
 	uv sync --locked
-	GIT_CONFIG_GLOBAL=/dev/null uv run pre-commit install
+	GIT_CONFIG_GLOBAL=/dev/null uv run prek install
 
 secrets: ## Create missing secrets in .env (mode 600, never committed)
 	@sh governance/create_secrets.sh
@@ -121,6 +121,9 @@ format: ## Auto-fix lint issues and format (ruff)
 
 typecheck: ## Type-check (mypy strict)
 	uv run mypy $(PACKAGES) tests ohdsi
+
+typecheck-ty: ## Type-check with ty (informational, alongside mypy until it matches strict mode)
+	uv run ty check
 
 test: ## Run unit tests with coverage (fails under 80%)
 	uv run pytest -m "not integration and not airflow and not fhir" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80

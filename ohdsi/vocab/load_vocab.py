@@ -47,6 +47,13 @@ def dsn() -> str:
     return f"postgresql://hdp_admin:{password}@127.0.0.1:45432/healthcare"
 
 
+def _catalog_sql(text: str) -> sql.SQL:
+    """SQL text that Postgres generated itself (pg_get_indexdef, pg_get_constraintdef, regclass
+    names), executed as is. It is not user input, so it is trusted as if it were a literal;
+    ty enforces LiteralString here and mypy does not."""
+    return sql.SQL(text)  # ty: ignore[invalid-argument-type]
+
+
 def _drop_indexes(cur: psycopg.Cursor[TupleRow], table: str) -> list[str]:
     """Drop a table's indexes and primary key; return the statements that rebuild them."""
     cur.execute(
@@ -72,7 +79,7 @@ def _drop_indexes(cur: psycopg.Cursor[TupleRow], table: str) -> list[str]:
                 f"ALTER TABLE {SCHEMA}.{table} ADD CONSTRAINT {constraint_name} {constraint_def}"
             )
         else:
-            cur.execute(sql.SQL("DROP INDEX {}").format(sql.SQL(index_name)))
+            cur.execute(sql.SQL("DROP INDEX {}").format(_catalog_sql(index_name)))
             rebuild.append(index_def)
     return rebuild
 
@@ -112,7 +119,7 @@ def load(release_dir: Path) -> int:
             cur.execute(sql.SQL("TRUNCATE {}").format(sql.Identifier(SCHEMA, table)))
             file_rows = _copy(cur, release_dir / f"{table.upper()}.csv")
             for statement in rebuild:
-                cur.execute(sql.SQL(statement))
+                cur.execute(_catalog_sql(statement))
             cur.execute(sql.SQL("ANALYZE {}").format(sql.Identifier(SCHEMA, table)))
             cur.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(SCHEMA, table)))
             row = cur.fetchone()
