@@ -21,8 +21,9 @@ exactly the shift. ops.deid_accounting records raw = de-identified + no person, 
 errors; unless every table balances with no error, the build is rolled back (nothing is
 published), its accounting is still recorded and the command exits 1.
 
-Clinical notes (DocumentReference) come with Presidio scrubbing (FR-DE4), and MIMIC's other
-resource types when the CDM models need them (Phase 4).
+Clinical notes (DocumentReference) are scrubbed into deid.document_reference by deid.notes
+after this build, which empties that table. MIMIC's other resource types come when the CDM
+models need them (Phase 4).
 
 Usage (normally through `make deid-build`):
     uv run python -m deid.build [--as-of YYYY-MM-DD]
@@ -395,6 +396,11 @@ def count(conn: Conn, query: sql.Composed) -> int:
 
 def build_table(conn: Conn, spec: TableSpec) -> dict[str, int]:
     conn.execute(insert_query(spec))
+    return account(conn, spec)
+
+
+def account(conn: Conn, spec: TableSpec) -> dict[str, int]:
+    """Raw, de-identified and no-person rows of a built table, and its DQ-09 shift errors."""
     return {
         "raw_rows": count(conn, sql.SQL("SELECT count(*) FROM {}").format(spec.raw)),
         "deid_rows": count(conn, sql.SQL("SELECT count(*) FROM {}").format(spec.deid)),
@@ -419,7 +425,8 @@ def balanced(result: Mapping[str, int]) -> bool:
 # The run -----------------------------------------------------------------------------------
 
 
-DEID_TABLES = ("person_map", "person", *(spec.name for spec in SPECS))
+# Every deid table; document_reference is filled by deid.notes after this build.
+DEID_TABLES = ("person_map", "person", *(spec.name for spec in SPECS), "document_reference")
 
 
 def record_accounting(conn: Conn, run: str, tables: Mapping[str, Mapping[str, int]]) -> None:
@@ -444,6 +451,18 @@ def record_accounting(conn: Conn, run: str, tables: Mapping[str, Mapping[str, in
             )
 
 
+def create_patient_person(conn: Conn) -> None:
+    """pg_temp.patient_person: each FHIR source patient's person key and date shift."""
+    conn.execute(
+        "CREATE TEMP TABLE patient_person ON COMMIT DROP AS"
+        " SELECT l.source, l.source_id AS patient_id, m.person_key, m.date_shift_days AS shift"
+        " FROM mpi.person_links l JOIN deid.person_map m USING (golden_id)"
+        " WHERE l.source = ANY(%s)",
+        (list(FHIR_SOURCES),),
+    )
+    conn.execute("ALTER TABLE pg_temp.patient_person ADD PRIMARY KEY (source, patient_id)")
+
+
 def rebuild(conn: Conn, keys: Keys, today: date) -> dict[str, Any]:
     """Replace the de-identified zone inside the caller's transaction. Returns the counts."""
     conn.execute("SET LOCAL ROLE engineer")
@@ -454,14 +473,7 @@ def rebuild(conn: Conn, keys: Keys, today: date) -> dict[str, Any]:
         )
     )
     persons, oldest = build_persons(conn, keys, today)
-    conn.execute(
-        "CREATE TEMP TABLE patient_person ON COMMIT DROP AS"
-        " SELECT l.source, l.source_id AS patient_id, m.person_key, m.date_shift_days AS shift"
-        " FROM mpi.person_links l JOIN deid.person_map m USING (golden_id)"
-        " WHERE l.source = ANY(%s)",
-        (list(FHIR_SOURCES),),
-    )
-    conn.execute("ALTER TABLE pg_temp.patient_person ADD PRIMARY KEY (source, patient_id)")
+    create_patient_person(conn)
     record_keys = load_record_keys(conn, keys, SPECS)
     tables = {spec.name: build_table(conn, spec) for spec in SPECS}
     conn.execute("RESET ROLE")

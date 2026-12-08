@@ -38,7 +38,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -136,6 +136,9 @@ mpi-sweep: up fhir-up ## Regenerate Clinic B per noise level and seed, then matc
 
 deid-build: up ## Build the de-identified zone: pseudonyms, shifted dates, generalised demographics (FR-DE1 to DE3)
 	uv run python -m deid.build
+
+deid-notes: up ## Scrub clinical notes into deid with Presidio, after deid-build (FR-DE4; DEID_NOTES_LIMIT=N to time N notes)
+	uv run python -m deid.notes $(if $(DEID_NOTES_LIMIT),--limit $(DEID_NOTES_LIMIT)) $(if $(DEID_NOTES_WORKERS),--workers $(DEID_NOTES_WORKERS))
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
