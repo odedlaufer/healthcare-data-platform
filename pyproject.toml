@@ -9,6 +9,7 @@ dependencies = [
     "nicknames>=1.0",
     "polars>=2.2.0",
     "psycopg[binary]>=3.3.9",
+    "splink>=5.0",
 ]
 
 [tool.uv]
@@ -36,6 +37,11 @@ include = ["sources", "ingest", "mpi", "deid", "adt", "hdp_env", "tests", "ohdsi
 python_version = "3.12"
 strict = true
 warn_unused_configs = true
+
+# Splink is typed loosely, if at all: its API is checked by the tests instead.
+[[tool.mypy.overrides]]
+module = ["splink", "splink.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
