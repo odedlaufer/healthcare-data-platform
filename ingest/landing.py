@@ -1,6 +1,6 @@
 """The landing zone: an S3 bucket on SeaweedFS (ADR-006), written with the pipeline identity."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import boto3
 from botocore.config import Config
@@ -23,3 +23,23 @@ def landing_client(endpoint_url: str = "http://127.0.0.1:48333") -> "S3Client":
         region_name="us-east-1",
         config=Config(s3={"addressing_style": "path"}),
     )
+
+
+def list_keys(s3: "S3Client", prefix: str, delimiter: str | None = None) -> list[str]:
+    """Object keys (or, with a delimiter, common prefixes) under ``prefix``, every page."""
+    found: list[str] = []
+    token: str | None = None
+    while True:
+        args: dict[str, Any] = {"Bucket": BUCKET, "Prefix": prefix}
+        if delimiter:
+            args["Delimiter"] = delimiter
+        if token:
+            args["ContinuationToken"] = token
+        page = s3.list_objects_v2(**args)
+        if delimiter:
+            found += [item["Prefix"] for item in page.get("CommonPrefixes", [])]
+        else:
+            found += [item["Key"] for item in page.get("Contents", [])]
+        if not page.get("IsTruncated"):
+            return found
+        token = page["NextContinuationToken"]
