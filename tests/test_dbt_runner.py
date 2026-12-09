@@ -1,0 +1,102 @@
+"""FR-CDM2: dbt runs on the warehouse with the platform's credentials, and the dbt project
+parses (no database needed)."""
+
+import json
+import os
+
+import psycopg
+import pytest
+from psycopg.rows import TupleRow
+
+from hdp_env import warehouse_dsn
+from hdp_env.dbt_runner import DBT_DIR, dbt_args, dbt_env, main
+
+
+def test_dbt_env_reads_a_connection_string() -> None:
+    env = dbt_env("postgresql://hdp_admin:p%40ss@127.0.0.1:45432/healthcare")
+    assert env == {
+        "HDP_DBT_HOST": "127.0.0.1",
+        "HDP_DBT_PORT": "45432",
+        "HDP_DBT_USER": "hdp_admin",
+        "HDP_DBT_PASSWORD": "p@ss",
+        "HDP_DBT_DBNAME": "healthcare",
+    }
+
+
+def test_dbt_env_defaults_the_port() -> None:
+    assert dbt_env("postgresql://u:p@postgres/healthcare")["HDP_DBT_PORT"] == "5432"
+
+
+@pytest.mark.parametrize("dsn", ["mysql://u:p@h/db", "postgresql:///healthcare"])
+def test_dbt_env_refuses_other_strings(dsn: str) -> None:
+    with pytest.raises(ValueError, match="postgresql://"):
+        dbt_env(dsn)
+
+
+def test_dbt_args_point_at_the_project() -> None:
+    assert dbt_args(["build", "-s", "person"]) == [
+        "build",
+        "-s",
+        "person",
+        "--project-dir",
+        str(DBT_DIR),
+        "--profiles-dir",
+        str(DBT_DIR),
+    ]
+    with pytest.raises(SystemExit):
+        dbt_args([])
+
+
+def test_the_project_parses(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in list(os.environ):
+        if name.startswith("HDP_DBT_"):
+            monkeypatch.delenv(name)
+    assert main(["parse", "--quiet"], dsn="postgresql://u:p@localhost:5432/healthcare") == 0
+    manifest = json.loads((DBT_DIR / "target" / "manifest.json").read_text())
+    models = {node["name"]: node for node in manifest["nodes"].values()}
+    assert models["person"]["schema"] == "cdm"
+    assert models["person"]["config"]["full_refresh"] is False
+    assert models["person_id_map"]["schema"] == "omop_stage"
+    for name in ("location", "care_site", "visit_occurrence", "observation_period"):
+        assert models[name]["schema"] == "cdm"
+        assert models[name]["config"]["materialized"] == "incremental"
+
+
+# Integration: needs make cdm-build -----------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_cdm_person_holds_every_dated_person() -> None:
+    with psycopg.connect(warehouse_dsn()) as conn:
+        row: TupleRow | None = conn.execute(
+            "SELECT (SELECT count(*) FROM deid.person"
+            " WHERE birth_date IS NOT NULL OR aged_90_plus),"
+            " (SELECT count(*) FROM cdm.person),"
+            " (SELECT count(*) FROM cdm.person WHERE gender_concept_id = 0),"
+            " (SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'cdm.person'::regclass)"
+        ).fetchone()
+    assert row is not None
+    persons, cdm_persons, unknown_gender, owner = row
+    assert cdm_persons == persons > 0
+    assert unknown_gender == 0
+    assert owner == "engineer"  # still the DDL's table: dbt filled it, never recreated it
+
+
+@pytest.mark.integration
+def test_cdm_visits_care_sites_and_observation_periods() -> None:
+    with psycopg.connect(warehouse_dsn()) as conn:
+        row: TupleRow | None = conn.execute(
+            "SELECT (SELECT count(*) FROM deid.encounter e JOIN omop_stage.person_id_map m"
+            " USING (person_key) JOIN cdm.person p ON p.person_id = m.person_id"
+            " WHERE e.start_at IS NOT NULL),"
+            " (SELECT count(*) FROM cdm.visit_occurrence),"
+            " (SELECT count(DISTINCT person_id) FROM cdm.visit_occurrence),"
+            " (SELECT count(*) FROM cdm.observation_period),"
+            " (SELECT array_agg(DISTINCT care_site_source_value ORDER BY care_site_source_value)"
+            " FROM cdm.care_site)"
+        ).fetchone()
+    assert row is not None
+    encounters, visits, persons_with_visits, periods, sources = row
+    assert visits == encounters > 0
+    assert periods == persons_with_visits > 0
+    assert sources == ["hospital_a", "mimic"]

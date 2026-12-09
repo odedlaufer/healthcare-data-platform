@@ -1,0 +1,37 @@
+# OMOP CDM 5.4 from the de-identified zone (FR-CDM2). Run through `make cdm-build`, which
+# supplies the warehouse credentials (hdp_env.dbt_runner).
+name: hdp_omop
+version: "0.1.0"
+config-version: 2
+profile: hdp
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  hdp_omop:
+    # Build state (id maps, staging): schema omop_stage, engineer only.
+    stage:
+      +schema: omop_stage
+      +materialized: table
+    # The OMOP tables already exist, created from the OHDSI DDL (FR-CDM1, migration 003).
+    # Each run empties and refills them in the model's transaction, so the DDL's types,
+    # primary keys and indexes stay as OHDSI ships them: dbt never drops or recreates them.
+    omop:
+      +schema: cdm
+      +materialized: incremental
+      +incremental_strategy: append
+      +full_refresh: false
+      +on_schema_change: fail
+      +pre-hook: "TRUNCATE {{ this }}"
+
+seeds:
+  hdp_omop:
+    +schema: omop_stage

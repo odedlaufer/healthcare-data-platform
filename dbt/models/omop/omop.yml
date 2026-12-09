@@ -1,0 +1,105 @@
+version: 2
+
+models:
+  - name: person
+    description: OMOP CDM 5.4 person, one row per golden person with a known year of birth (FR-CDM2).
+    columns:
+      - name: person_id
+        data_tests: [unique, not_null]
+      - name: person_source_value
+        description: The first 32 hex digits of the pseudonym (person_key).
+        data_tests: [unique, not_null]
+      - name: gender_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Gender
+      - name: year_of_birth
+        data_tests: [not_null]
+      - name: location_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('location')
+                field: location_id
+      - name: race_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Race
+      - name: ethnicity_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Ethnicity
+
+  - name: location
+    description: OMOP CDM 5.4 location, the generalised places people live in (state, 3-digit ZIP).
+    columns:
+      - name: location_id
+        data_tests: [unique, not_null]
+      - name: location_source_value
+        data_tests: [unique]
+
+  - name: care_site
+    description: OMOP CDM 5.4 care site, one per source organisation (GOV-2 filters on the source value).
+    columns:
+      - name: care_site_id
+        data_tests: [unique, not_null]
+      - name: care_site_source_value
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [hospital_a, mimic]
+
+  - name: visit_occurrence
+    description: OMOP CDM 5.4 visit occurrence, every de-identified encounter with a start time (FR-CDM2).
+    columns:
+      - name: visit_occurrence_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: visit_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Visit
+      - name: visit_type_concept_id
+        data_tests:
+          - concept_in_domain:
+              arguments:
+                domain: Type Concept
+      - name: care_site_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('care_site')
+                field: care_site_id
+
+  - name: observation_period
+    description: OMOP CDM 5.4 observation period, each person's first to last visit day (FR-CDM6).
+    columns:
+      - name: observation_period_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - unique
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: period_type_concept_id
+        data_tests:
+          - concept_in_domain:
+              arguments:
+                domain: Type Concept
