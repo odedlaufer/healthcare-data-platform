@@ -1,0 +1,16 @@
+# Credentials come from the environment, set by hdp_env.dbt_runner from the platform's
+# secrets (SEC-1): never written here. Objects are created as the engineer role, so the
+# zones' default privileges apply.
+hdp:
+  target: warehouse
+  outputs:
+    warehouse:
+      type: postgres
+      host: "{{ env_var('HDP_DBT_HOST') }}"
+      port: "{{ env_var('HDP_DBT_PORT') | as_number }}"
+      user: "{{ env_var('HDP_DBT_USER') }}"
+      password: "{{ env_var('HDP_DBT_PASSWORD') }}"
+      dbname: "{{ env_var('HDP_DBT_DBNAME') }}"
+      schema: omop_stage
+      role: engineer
+      threads: 4

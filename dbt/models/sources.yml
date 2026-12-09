@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: deid
+    description: The de-identified zone (FR-DE1 to FR-DE4), built by make deid-build and make deid-notes.
+    schema: deid
+    tables:
+      - name: person
+      - name: encounter
+
+  - name: vocab
+    description: OHDSI Athena vocabularies (FR-CDM1, ADR-005).
+    schema: vocab
+    tables:
+      - name: concept

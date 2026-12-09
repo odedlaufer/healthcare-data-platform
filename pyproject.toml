@@ -5,6 +5,8 @@ description = "Governed healthcare data platform: FHIR -> patient matching -> de
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "boto3>=1.44.15",
+    "dbt-core>=1.10",
+    "dbt-postgres>=1.10",
     "en-core-web-md",
     "httpx>=0.29.0",
     "nicknames>=1.0",
@@ -52,6 +54,11 @@ ignore_missing_imports = true
 # Presidio and spaCy are typed loosely, if at all: the scrubber is checked by its tests.
 [[tool.mypy.overrides]]
 module = ["presidio_analyzer", "presidio_analyzer.*", "presidio_anonymizer", "presidio_anonymizer.*"]
+ignore_missing_imports = true
+
+# dbt-core is typed loosely, if at all: the runner is checked by its tests.
+[[tool.mypy.overrides]]
+module = ["dbt", "dbt.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

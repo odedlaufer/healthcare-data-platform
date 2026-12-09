@@ -27,6 +27,7 @@ ZONE_SCHEMAS = (
     "ops",
     "audit",
     "truth",
+    "omop_stage",
 )
 PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")
 READ = frozenset({"SELECT"})

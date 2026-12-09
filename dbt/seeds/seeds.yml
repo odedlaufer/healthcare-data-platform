@@ -1,0 +1,23 @@
+version: 2
+
+seeds:
+  - name: omop_demographic_concepts
+    description: >
+      FHIR gender codes and the CDC race and ethnicity codes of US Core's OMB categories, to
+      their standard OMOP concepts. Anything else maps to 0. The concept_in_domain tests on
+      cdm.person check every concept id here against the loaded vocabularies.
+    config:
+      column_types:
+        kind: text
+        source_code: text
+        concept_id: integer
+
+  - name: omop_visit_concepts
+    description: >
+      FHIR Encounter.class codes (HL7 v3 ActCode, as Synthea and MIMIC write them) to standard
+      OMOP visit concepts. Anything else maps to 0. Checked against the vocabularies by the
+      concept_in_domain test on cdm.visit_occurrence.
+    config:
+      column_types:
+        class_code: text
+        concept_id: integer
