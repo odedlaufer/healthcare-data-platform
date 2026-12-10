@@ -12,3 +12,4 @@
 | [ADR-008](ADR-008-clinic-b-demographics-only.md) | Clinic B is a demographics-only registry (no visits) | Accepted |
 | [ADR-009](ADR-009-licence-restricted-codes-and-dq11.md) | Records coded only in a paid vocabulary are reported apart from DQ-11 | Accepted |
 | [ADR-010](ADR-010-dq11-gates-hospital-a.md) | DQ-11 gates Hospital A; MIMIC's mapping is measured and reported | Accepted |
+| [ADR-011](ADR-011-encounter-hierarchy.md) | Encounters that are part of another are visit details | Accepted |

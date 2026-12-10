@@ -232,6 +232,8 @@ def encounter(resource: Resource) -> Row:
         "reason_system": reason_system,
         "reason_code": reason_code,
         "reason_display": reason_display,
+        "identifier_system": text(first(resource.get("identifier")).get("system")),
+        "part_of_id": reference_id(resource.get("partOf"), "Encounter"),
     }
 
 
@@ -422,6 +424,8 @@ SPECS: dict[str, TableSpec] = {
                     "reason_system",
                     "reason_code",
                     "reason_display",
+                    "identifier_system",
+                    "part_of_id",
                 ),
             },
             encounter,

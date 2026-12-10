@@ -94,12 +94,14 @@ SPECS = (
             "reason_system",
             "reason_code",
             "reason_display",
+            "identifier_system",
         ),
         ("start_at", "end_at"),
         (
             Ref("location_id", "Location", "location_key"),
             Ref("organization_id", "Organization", "organization_key"),
             Ref("practitioner_id", "Practitioner", "practitioner_key"),
+            Ref("part_of_id", "Encounter", "part_of_key"),
         ),
     ),
     TableSpec(

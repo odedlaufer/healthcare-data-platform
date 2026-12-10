@@ -1,0 +1,4 @@
+identifier_kind,visit_concept_id,visit_detail_concept_id
+encounter-hosp,9201,9201
+encounter-ed,9203,9203
+encounter-icu,9201,32037

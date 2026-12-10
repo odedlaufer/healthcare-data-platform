@@ -85,6 +85,58 @@ models:
               arguments:
                 to: ref('care_site')
                 field: care_site_id
+      - name: provider_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('provider')
+                field: provider_id
+
+  - name: visit_detail
+    description: OMOP CDM 5.4 visit detail, each encounter that is part of another (FHIR Encounter.partOf, MIMIC's ED and ICU stays), under its top-level encounter's visit (FR-CDM2, ADR-011).
+    columns:
+      - name: visit_detail_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: visit_detail_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Visit
+      - name: visit_occurrence_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('visit_occurrence')
+                field: visit_occurrence_id
+      - name: parent_visit_detail_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('visit_detail')
+                field: visit_detail_id
+
+  - name: provider
+    description: OMOP CDM 5.4 provider, each de-identified practitioner on an encounter, known only by pseudonymous record key (FR-CDM2).
+    columns:
+      - name: provider_id
+        data_tests: [unique, not_null]
+      - name: provider_source_value
+        data_tests: [unique, not_null]
+      - name: care_site_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('care_site')
+                field: care_site_id
 
   - name: observation_period
     description: OMOP CDM 5.4 observation period, each person's first to last visit day (FR-CDM6).

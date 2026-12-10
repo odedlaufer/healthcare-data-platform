@@ -167,6 +167,8 @@ def test_encounter() -> None:
         "reasonCode": [_cc(SNOMED, "10509002", "Acute bronchitis")],
         "location": [{"location": {"reference": "Location/loc-1"}}],
         "serviceProvider": {"reference": "Organization/org-1"},
+        "identifier": [{"system": "http://example.org/identifier/encounter-icu", "value": "77"}],
+        "partOf": {"reference": "Encounter/e-0"},
     }
     row = _flatten(resource)
     assert {k: v for k, v in row.items() if k in SPECS["Encounter"].columns} == {
@@ -184,6 +186,8 @@ def test_encounter() -> None:
         "reason_system": SNOMED,
         "reason_code": "10509002",
         "reason_display": "Acute bronchitis",
+        "identifier_system": "http://example.org/identifier/encounter-icu",
+        "part_of_id": "e-0",
     }
 
 
