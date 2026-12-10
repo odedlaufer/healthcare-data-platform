@@ -1,4 +1,5 @@
-exclude: ^ohdsi/ddl/upstream/
+# Vendored upstream files stay byte for byte as published.
+exclude: ^(ohdsi/ddl/upstream/|dbt/seeds/ohdsi_mimic/)
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

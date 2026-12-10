@@ -21,3 +21,17 @@ seeds:
       column_types:
         class_code: text
         concept_id: integer
+
+  - name: fhir_code_systems
+    description: >
+      FHIR coding systems (a LIKE pattern, so MIMIC's local system URLs match too) to the Athena
+      vocabulary that holds their codes. dot_after restores the dot that MIMIC's ICD codes are
+      written without (4019 is ICD9CM 401.9). licence_restricted marks the paid vocabularies
+      ADR-005 keeps out (ADA CDT, CPT4): their records stay at concept 0 and are reported apart
+      from the DQ-11 rate (ADR-009). A system with no row here is reported in ops.unmapped_codes.
+    config:
+      column_types:
+        system_pattern: text
+        vocabulary_id: text
+        dot_after: integer
+        licence_restricted: boolean

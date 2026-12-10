@@ -57,7 +57,25 @@ def test_the_project_parses(monkeypatch: pytest.MonkeyPatch) -> None:
     assert models["person"]["schema"] == "cdm"
     assert models["person"]["config"]["full_refresh"] is False
     assert models["person_id_map"]["schema"] == "omop_stage"
-    for name in ("location", "care_site", "visit_occurrence", "observation_period"):
+    assert models["clinical_events"]["schema"] == "omop_stage"
+    assert models["unmapped_codes"]["schema"] == "ops"
+    assert models["mapping_rate"]["schema"] == "ops"
+    tests = {
+        node["name"]: node for node in manifest["nodes"].values() if node["resource_type"] == "test"
+    }
+    assert "dq11" in tests["dq11_mapping_rate"]["tags"]
+    for name in (
+        "location",
+        "care_site",
+        "visit_occurrence",
+        "observation_period",
+        "condition_occurrence",
+        "procedure_occurrence",
+        "drug_exposure",
+        "measurement",
+        "observation",
+        "death",
+    ):
         assert models[name]["schema"] == "cdm"
         assert models[name]["config"]["materialized"] == "incremental"
 
@@ -100,3 +118,21 @@ def test_cdm_visits_care_sites_and_observation_periods() -> None:
     assert visits == encounters > 0
     assert periods == persons_with_visits > 0
     assert sources == ["hospital_a", "mimic"]
+
+
+@pytest.mark.integration
+def test_every_routed_record_lands_once_and_mapping_is_reported() -> None:
+    with psycopg.connect(warehouse_dsn()) as conn:
+        row: TupleRow | None = conn.execute(
+            "SELECT (SELECT count(*) FROM omop_stage.clinical_events),"
+            " (SELECT count(*) FROM cdm.condition_occurrence) + (SELECT count(*)"
+            " FROM cdm.procedure_occurrence) + (SELECT count(*) FROM cdm.drug_exposure)"
+            " + (SELECT count(*) FROM cdm.measurement) + (SELECT count(*) FROM cdm.observation),"
+            " (SELECT sum(records) FROM ops.mapping_rate),"
+            " (SELECT coalesce(sum(records), 0) FROM ops.unmapped_codes),"
+            " (SELECT sum(records - mapped) FROM ops.mapping_rate)"
+        ).fetchone()
+    assert row is not None
+    routed, landed, rated, unmapped, not_mapped = row
+    assert landed == routed == rated > 0
+    assert unmapped == not_mapped

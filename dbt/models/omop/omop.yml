@@ -103,3 +103,142 @@ models:
           - concept_in_domain:
               arguments:
                 domain: Type Concept
+
+  - name: condition_occurrence
+    description: OMOP CDM 5.4 condition occurrence, records whose standard concept is a condition (FR-CDM2, FR-CDM4).
+    columns:
+      - name: condition_occurrence_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: visit_occurrence_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('visit_occurrence')
+                field: visit_occurrence_id
+      - name: condition_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Condition
+
+  - name: procedure_occurrence
+    description: OMOP CDM 5.4 procedure occurrence, records whose standard concept is a procedure (FR-CDM2, FR-CDM4).
+    columns:
+      - name: procedure_occurrence_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: visit_occurrence_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('visit_occurrence')
+                field: visit_occurrence_id
+      - name: procedure_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Procedure
+
+  - name: drug_exposure
+    description: OMOP CDM 5.4 drug exposure, prescriptions, immunizations and records whose standard concept is a drug (FR-CDM2, FR-CDM4).
+    columns:
+      - name: drug_exposure_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: visit_occurrence_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('visit_occurrence')
+                field: visit_occurrence_id
+      - name: drug_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Drug
+
+  - name: measurement
+    description: OMOP CDM 5.4 measurement, laboratory results, vital signs and records whose standard concept is a measurement (FR-CDM2, FR-CDM4).
+    columns:
+      - name: measurement_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: visit_occurrence_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('visit_occurrence')
+                field: visit_occurrence_id
+      - name: measurement_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Measurement
+
+  - name: observation
+    description: OMOP CDM 5.4 observation, observations and the domains this CDM has no table for (FR-CDM2, FR-CDM4). The domain test warns, so a Device or other domain here is reported, not failed.
+    columns:
+      - name: observation_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: visit_occurrence_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('visit_occurrence')
+                field: visit_occurrence_id
+      - name: observation_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Observation
+              config:
+                severity: warn
+
+  - name: death
+    description: OMOP CDM 5.4 death, every person in cdm.person with a shifted date of death (FR-CDM2).
+    columns:
+      - name: person_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
