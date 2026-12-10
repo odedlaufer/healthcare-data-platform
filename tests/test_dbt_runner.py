@@ -76,6 +76,8 @@ def test_the_project_parses(monkeypatch: pytest.MonkeyPatch) -> None:
         "observation",
         "death",
         "cdm_source",
+        "visit_detail",
+        "provider",
         "drug_era",
         "condition_era",
     ):
@@ -110,7 +112,8 @@ def test_cdm_visits_care_sites_and_observation_periods() -> None:
             "SELECT (SELECT count(*) FROM deid.encounter e JOIN omop_stage.person_id_map m"
             " USING (person_key) JOIN cdm.person p ON p.person_id = m.person_id"
             " WHERE e.start_at IS NOT NULL),"
-            " (SELECT count(*) FROM cdm.visit_occurrence),"
+            " (SELECT count(*) FROM cdm.visit_occurrence)"
+            " + (SELECT count(*) FROM cdm.visit_detail),"
             " (SELECT count(DISTINCT person_id) FROM cdm.visit_occurrence),"
             " (SELECT count(*) FROM cdm.observation_period),"
             " (SELECT array_agg(DISTINCT care_site_source_value ORDER BY care_site_source_value)"

@@ -19,7 +19,7 @@ select
     null::varchar(50) as lot_number,
     null::integer as provider_id,
     visit_occurrence_id,
-    null::integer as visit_detail_id,
+    visit_detail_id,
     left(code, 50)::varchar(50) as drug_source_value,
     source_concept_id as drug_source_concept_id,
     null::varchar(50) as route_source_value,

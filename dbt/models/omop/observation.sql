@@ -19,7 +19,7 @@ select
     end as unit_concept_id,
     null::integer as provider_id,
     events.visit_occurrence_id,
-    null::integer as visit_detail_id,
+    events.visit_detail_id,
     left(events.code, 50)::varchar(50) as observation_source_value,
     events.source_concept_id as observation_source_concept_id,
     left(events.value_unit, 50)::varchar(50) as unit_source_value,

@@ -39,6 +39,7 @@ routed as (
         records.*,
         persons.person_id,
         visits.visit_occurrence_id,
+        details.visit_detail_id,
         coalesce(codes.source_concept_id, 0) as source_concept_id,
         coalesce(codes.concept_id, 0) as concept_id,
         coalesce(codes.licence_restricted, false) as licence_restricted,
@@ -56,6 +57,8 @@ routed as (
     left join {{ ref('visit_id_map') }} as visit_ids using (encounter_key)
     left join {{ ref('visit_occurrence') }} as visits
         on visits.visit_occurrence_id = visit_ids.visit_occurrence_id
+    left join {{ ref('visit_detail') }} as details
+        on details.visit_detail_id = visit_ids.visit_detail_id
     left join {{ ref('source_code_map') }} as codes
         on codes.source_table = records.source_table
         and codes.code_system is not distinct from records.code_system

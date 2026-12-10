@@ -12,7 +12,7 @@ select
     null::integer as quantity,
     null::integer as provider_id,
     visit_occurrence_id,
-    null::integer as visit_detail_id,
+    visit_detail_id,
     left(code, 50)::varchar(50) as procedure_source_value,
     source_concept_id as procedure_source_concept_id,
     null::varchar(50) as modifier_source_value

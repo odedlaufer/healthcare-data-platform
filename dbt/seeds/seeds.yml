@@ -22,6 +22,19 @@ seeds:
         class_code: text
         concept_id: integer
 
+  - name: omop_encounter_kinds
+    description: >
+      The kind of encounter a source names in its identifier system (the last path segment;
+      MIMIC-IV's encounter-hosp, encounter-ed and encounter-icu), to the standard OMOP visit
+      concept of a visit and of a visit detail. It takes precedence over the encounter class,
+      which for a MIMIC hospital admission is the admission type, not the setting (ADR-011).
+      A hospital admission with an ED stay is 262 (Emergency Room and Inpatient Visit).
+    config:
+      column_types:
+        identifier_kind: text
+        visit_concept_id: integer
+        visit_detail_concept_id: integer
+
   - name: fhir_code_systems
     description: >
       FHIR coding systems (a LIKE pattern, so MIMIC's local system URLs match too) to the Athena
