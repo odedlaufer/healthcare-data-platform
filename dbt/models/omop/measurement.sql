@@ -1,5 +1,7 @@
 -- cdm.measurement (FR-CDM2): laboratory results, vital signs and any record whose standard
--- concept is a measurement. Units map to UCUM concepts by their code.
+-- concept is a measurement. Units map to UCUM concepts by their code, or by the unit as
+-- written when the source gives no code (MIMIC); a record with no unit has no unit concept
+-- (NULL), and 0 means a unit that does not map.
 select
     row_number() over (order by events.source_table, events.record_key, events.concept_id)::integer
         as measurement_id,
@@ -12,7 +14,10 @@ select
     null::integer as operator_concept_id,
     events.value_number::numeric as value_as_number,
     null::integer as value_as_concept_id,
-    coalesce(units.concept_id, 0) as unit_concept_id,
+    case
+        when coalesce(events.value_unit_code, events.value_unit) is null then null
+        else coalesce(units.concept_id, 0)
+    end as unit_concept_id,
     null::numeric as range_low,
     null::numeric as range_high,
     null::integer as provider_id,
@@ -28,6 +33,6 @@ select
 from {{ ref('clinical_events') }} as events
 left join {{ source('vocab', 'concept') }} as units
     on units.vocabulary_id = 'UCUM'
-    and units.concept_code = events.value_unit_code
+    and units.concept_code = coalesce(events.value_unit_code, events.value_unit)
     and units.standard_concept = 'S'
 where events.cdm_table = 'measurement'

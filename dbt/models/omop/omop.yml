@@ -243,6 +243,46 @@ models:
                 to: ref('person')
                 field: person_id
 
+  - name: drug_era
+    description: OMOP CDM 5.4 drug era, exposures rolled up to RxNorm ingredients and joined across gaps of up to 30 days (FR-CDM2).
+    columns:
+      - name: drug_era_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: drug_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Drug
+      - name: gap_days
+        data_tests: [not_null]
+
+  - name: condition_era
+    description: OMOP CDM 5.4 condition era, condition occurrences of one concept joined across gaps of up to 30 days (FR-CDM2).
+    columns:
+      - name: condition_era_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('person')
+                field: person_id
+      - name: condition_concept_id
+        data_tests:
+          - not_null
+          - concept_in_domain:
+              arguments:
+                domain: Condition
+
   - name: cdm_source
     description: OMOP CDM 5.4 cdm_source, the one row describing this CDM that DQD and Achilles read.
     columns:
