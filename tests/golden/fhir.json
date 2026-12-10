@@ -1,0 +1,229 @@
+{
+  "hospital_a": {
+    "Patient": [
+      {
+        "resourceType": "Patient",
+        "id": "p1",
+        "identifier": [
+          {
+            "type": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "MR"}]},
+            "system": "http://hospital.example.org",
+            "value": "GOLD-0001"
+          }
+        ],
+        "name": [{"use": "official", "family": "Golden", "given": ["Ada"]}],
+        "gender": "female",
+        "birthDate": "1960-03-15",
+        "address": [{"use": "home", "line": ["1 Test Way"], "city": "Framingham", "state": "MA", "postalCode": "01701"}],
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/us/core/StructureDefinition/us-core-race",
+            "extension": [{"url": "ombCategory", "valueCoding": {"system": "urn:oid:2.16.840.1.113883.6.238", "code": "2106-3"}}]
+          },
+          {
+            "url": "http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity",
+            "extension": [{"url": "ombCategory", "valueCoding": {"system": "urn:oid:2.16.840.1.113883.6.238", "code": "2186-5"}}]
+          }
+        ]
+      }
+    ],
+    "Encounter": [
+      {
+        "resourceType": "Encounter",
+        "id": "e1",
+        "identifier": [{"system": "https://github.com/synthetichealth/synthea", "value": "e1"}],
+        "status": "finished",
+        "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "AMB"},
+        "subject": {"reference": "Patient/p1"},
+        "participant": [{"individual": {"reference": "Practitioner/dr1"}}],
+        "period": {"start": "2020-01-10T09:00:00Z", "end": "2020-01-10T10:00:00Z"},
+        "location": [{"location": {"reference": "Location/loc1"}}],
+        "serviceProvider": {"reference": "Organization/org1"}
+      }
+    ],
+    "Condition": [
+      {
+        "resourceType": "Condition",
+        "id": "c1",
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "code": {"coding": [{"system": "http://snomed.info/sct", "code": "44054006", "display": "Diabetes mellitus type 2"}]},
+        "onsetDateTime": "2020-01-10T09:30:00Z"
+      },
+      {
+        "resourceType": "Condition",
+        "id": "c2",
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "code": {"coding": [{"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "E11.65", "display": "Type 2 diabetes mellitus with hyperglycemia"}]},
+        "onsetDateTime": "2020-01-10T09:35:00Z"
+      }
+    ],
+    "Observation": [
+      {
+        "resourceType": "Observation",
+        "id": "o1",
+        "status": "final",
+        "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "exam"}]}],
+        "code": {"coding": [{"system": "http://snomed.info/sct", "code": "38341003", "display": "Hypertensive disorder"}]},
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "effectiveDateTime": "2020-01-10T09:40:00Z"
+      },
+      {
+        "resourceType": "Observation",
+        "id": "o2",
+        "status": "final",
+        "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory"}]}],
+        "code": {"coding": [{"system": "http://loinc.org", "code": "4548-4", "display": "Hemoglobin A1c"}]},
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "effectiveDateTime": "2020-01-10T09:45:00Z",
+        "valueQuantity": {"value": 6.1, "unit": "%", "system": "http://unitsofmeasure.org", "code": "%"}
+      },
+      {
+        "resourceType": "Observation",
+        "id": "o3",
+        "status": "final",
+        "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory"}]}],
+        "code": {"coding": [{"system": "http://loinc.org", "code": "99999-9", "display": "A code no vocabulary has"}]},
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "effectiveDateTime": "2020-01-10T09:50:00Z",
+        "valueQuantity": {"value": 5}
+      },
+      {
+        "resourceType": "Observation",
+        "id": "o4",
+        "status": "final",
+        "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "social-history"}]}],
+        "code": {"coding": [{"system": "http://hospital.example.org/codes", "code": "SMOKE", "display": "Smoking status"}]},
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "effectiveDateTime": "2020-01-10T09:55:00Z",
+        "valueString": "Never smoker"
+      }
+    ],
+    "Procedure": [
+      {
+        "resourceType": "Procedure",
+        "id": "pr1",
+        "status": "completed",
+        "code": {"coding": [{"system": "http://www.ada.org/cdt", "code": "D1110", "display": "Prophylaxis - adult"}]},
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "performedPeriod": {"start": "2020-01-10T09:20:00Z", "end": "2020-01-10T09:50:00Z"}
+      }
+    ],
+    "MedicationRequest": [
+      {
+        "resourceType": "MedicationRequest",
+        "id": "m1",
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {"coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "860975", "display": "metformin 500 MG Extended Release Oral Tablet"}]},
+        "subject": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "authoredOn": "2020-01-10T09:58:00Z"
+      },
+      {
+        "resourceType": "MedicationRequest",
+        "id": "m2",
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {"coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "860975", "display": "metformin 500 MG Extended Release Oral Tablet"}]},
+        "subject": {"reference": "Patient/p1"},
+        "authoredOn": "2020-01-25T12:00:00Z"
+      },
+      {
+        "resourceType": "MedicationRequest",
+        "id": "m3",
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {"coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "860975", "display": "metformin 500 MG Extended Release Oral Tablet"}]},
+        "subject": {"reference": "Patient/p1"},
+        "authoredOn": "2020-04-01T12:00:00Z"
+      }
+    ],
+    "Immunization": [
+      {
+        "resourceType": "Immunization",
+        "id": "i1",
+        "status": "completed",
+        "vaccineCode": {"coding": [{"system": "http://hl7.org/fhir/sid/cvx", "code": "140", "display": "Influenza, seasonal, injectable, preservative free"}]},
+        "patient": {"reference": "Patient/p1"},
+        "encounter": {"reference": "Encounter/e1"},
+        "occurrenceDateTime": "2020-01-10T09:59:00Z"
+      }
+    ]
+  },
+  "mimic": {
+    "Patient": [
+      {
+        "resourceType": "Patient",
+        "id": "p2",
+        "identifier": [{"system": "http://mimic.mit.edu/fhir/mimic/identifier/patient", "value": "10000001"}],
+        "name": [{"use": "official", "family": "Patient_10000001"}],
+        "gender": "male",
+        "birthDate": "2100-05-01"
+      }
+    ],
+    "Encounter": [
+      {
+        "resourceType": "Encounter",
+        "id": "h1",
+        "identifier": [{"system": "http://mimic.mit.edu/fhir/mimic/identifier/encounter-hosp", "value": "20000001"}],
+        "status": "finished",
+        "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "EMER"},
+        "subject": {"reference": "Patient/p2"},
+        "period": {"start": "2150-02-01T12:00:00Z", "end": "2150-02-06T10:00:00Z"},
+        "serviceProvider": {"reference": "Organization/mimic-org"}
+      },
+      {
+        "resourceType": "Encounter",
+        "id": "ed1",
+        "identifier": [{"system": "http://mimic.mit.edu/fhir/mimic/identifier/encounter-ed", "value": "30000001"}],
+        "status": "finished",
+        "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "EMER"},
+        "subject": {"reference": "Patient/p2"},
+        "partOf": {"reference": "Encounter/h1"},
+        "period": {"start": "2150-02-01T08:00:00Z", "end": "2150-02-01T13:00:00Z"},
+        "serviceProvider": {"reference": "Organization/mimic-org"}
+      },
+      {
+        "resourceType": "Encounter",
+        "id": "icu1",
+        "identifier": [{"system": "http://mimic.mit.edu/fhir/mimic/identifier/encounter-icu", "value": "40000001"}],
+        "status": "finished",
+        "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "ACUTE"},
+        "subject": {"reference": "Patient/p2"},
+        "partOf": {"reference": "Encounter/h1"},
+        "period": {"start": "2150-02-02T00:00:00Z", "end": "2150-02-04T00:00:00Z"},
+        "serviceProvider": {"reference": "Organization/mimic-org"}
+      }
+    ],
+    "Condition": [
+      {
+        "resourceType": "Condition",
+        "id": "dx1",
+        "subject": {"reference": "Patient/p2"},
+        "encounter": {"reference": "Encounter/h1"},
+        "code": {"coding": [{"system": "http://mimic.mit.edu/fhir/mimic/CodeSystem/mimic-diagnosis-icd10", "code": "E119", "display": "Type 2 diabetes mellitus without complications"}]},
+        "recordedDate": "2150-02-06T09:00:00Z"
+      }
+    ],
+    "Observation": [
+      {
+        "resourceType": "Observation",
+        "id": "hr1",
+        "status": "final",
+        "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "vital-signs"}]}],
+        "code": {"coding": [{"system": "http://mimic.mit.edu/fhir/mimic/CodeSystem/mimic-chartevents-d-items", "code": "220045", "display": "Heart Rate"}]},
+        "subject": {"reference": "Patient/p2"},
+        "encounter": {"reference": "Encounter/icu1"},
+        "effectiveDateTime": "2150-02-02T06:00:00Z",
+        "valueQuantity": {"value": 88, "unit": "bpm", "system": "http://unitsofmeasure.org", "code": "/min"}
+      }
+    ]
+  }
+}
