@@ -1,0 +1,51 @@
+{
+  "_note": "A hand-written vocabulary for the golden tests (PRD 8.4), so they do not depend on an Athena download. Concept ids below 2,000,000,000 are Athena's own; ids from 2,000,000,000 (OMOP's range for local concepts) stand in for source codes and are not Athena's.",
+  "vocabulary": [
+    ["None", "OMOP Standardized Vocabularies", "golden fixture", "golden fixture", 44819096],
+    ["SNOMED", "SNOMED", null, "golden fixture", 44819097],
+    ["LOINC", "LOINC", null, "golden fixture", 44819102],
+    ["RxNorm", "RxNorm", null, "golden fixture", 44819104],
+    ["CVX", "CVX", null, "golden fixture", 581400],
+    ["ICD10CM", "ICD10CM", null, "golden fixture", 44819098],
+    ["UCUM", "UCUM", null, "golden fixture", 44819107]
+  ],
+  "concept": [
+    [8507, "MALE", "Gender", "Gender", "Gender", "S", "M"],
+    [8532, "FEMALE", "Gender", "Gender", "Gender", "S", "F"],
+    [8527, "White", "Race", "Race", "Race", "S", "5"],
+    [38003564, "Not Hispanic or Latino", "Ethnicity", "Ethnicity", "Ethnicity", "S", "Not Hispanic"],
+    [9201, "Inpatient Visit", "Visit", "Visit", "Visit", "S", "IP"],
+    [9202, "Outpatient Visit", "Visit", "Visit", "Visit", "S", "OP"],
+    [9203, "Emergency Room Visit", "Visit", "Visit", "Visit", "S", "ER"],
+    [262, "Emergency Room and Inpatient Visit", "Visit", "Visit", "Visit", "S", "ERIP"],
+    [32037, "Intensive Care", "Visit", "Visit", "Visit", "S", "OMOP4822460"],
+    [32817, "EHR", "Type Concept", "Type Concept", "Type Concept", "S", "OMOP4976890"],
+    [201826, "Type 2 diabetes mellitus", "Condition", "SNOMED", "Clinical Finding", "S", "44054006"],
+    [316866, "Hypertensive disorder", "Condition", "SNOMED", "Clinical Finding", "S", "38341003"],
+    [2000000102, "Golden: hyperglycaemia", "Condition", "SNOMED", "Clinical Finding", "S", "GOLDEN-102"],
+    [2000000001, "Type 2 diabetes mellitus without complications", "Condition", "ICD10CM", "5-char billing code", null, "E11.9"],
+    [2000000002, "Type 2 diabetes mellitus with hyperglycemia", "Condition", "ICD10CM", "6-char billing code", null, "E11.65"],
+    [3004410, "Hemoglobin A1c/Hemoglobin.total in Blood", "Measurement", "LOINC", "Lab Test", "S", "4548-4"],
+    [3027018, "Heart rate", "Measurement", "LOINC", "Clinical Observation", "S", "8867-4"],
+    [8554, "percent", "Unit", "UCUM", "Unit", "S", "%"],
+    [8541, "per minute", "Unit", "UCUM", "Unit", "S", "/min"],
+    [1503297, "metformin", "Drug", "RxNorm", "Ingredient", "S", "6809"],
+    [2000000201, "metformin hydrochloride 500 MG Extended Release Oral Tablet", "Drug", "RxNorm", "Clinical Drug", "S", "860975"],
+    [2000000301, "influenza, injectable, quadrivalent, preservative free", "Drug", "CVX", "CVX", "S", "140"]
+  ],
+  "concept_relationship": [
+    [201826, 201826, "Maps to"],
+    [316866, 316866, "Maps to"],
+    [2000000001, 201826, "Maps to"],
+    [2000000002, 201826, "Maps to"],
+    [2000000002, 2000000102, "Maps to"],
+    [3004410, 3004410, "Maps to"],
+    [2000000201, 2000000201, "Maps to"],
+    [2000000301, 2000000301, "Maps to"]
+  ],
+  "concept_ancestor": [
+    [1503297, 1503297, 0, 0],
+    [1503297, 2000000201, 1, 1],
+    [2000000201, 2000000201, 0, 0]
+  ]
+}

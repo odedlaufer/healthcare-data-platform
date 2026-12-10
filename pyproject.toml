@@ -65,7 +65,7 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config"
-markers = ["integration: needs the running Postgres (docker compose --profile core up)", "airflow: needs the running Airflow (make airflow-up)", "fhir: needs the running HAPI FHIR server (make fhir-up)"]
+markers = ["integration: needs the running Postgres (docker compose --profile core up)", "airflow: needs the running Airflow (make airflow-up)", "fhir: needs the running HAPI FHIR server (make fhir-up)", "golden: needs the scratch golden database (make test-golden)"]
 
 [dependency-groups]
 dev = [

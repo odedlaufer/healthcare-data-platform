@@ -105,7 +105,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'export DATABASE_URL="postgres://hdp_admin:$$(cat /run/secrets/postgres_password)@postgres:5432/healthcare?sslmode=disable" && exec dbmate "$$@"'
+      - 'export DATABASE_URL="postgres://hdp_admin:$$(cat /run/secrets/postgres_password)@postgres:5432/$${HDP_DB:-healthcare}?sslmode=disable" && exec dbmate "$$@"'
       - dbmate
     command: [up]
     restart: "no"

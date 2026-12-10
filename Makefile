@@ -38,7 +38,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -191,10 +191,15 @@ typecheck-ty: ## Type-check with ty (informational, alongside mypy until it matc
 	uv run ty check
 
 test: ## Run unit tests with coverage (fails under 80%)
-	uv run pytest -m "not integration and not airflow and not fhir" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
+	uv run pytest -m "not integration and not airflow and not fhir and not golden" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
 
 test-integration: ## Run integration tests (needs: make up)
 	uv run pytest -m integration
+
+test-golden: up ## Golden tests: hand-written FHIR through flatten, deid and dbt to known OMOP rows, in a scratch database (PRD 8.4)
+	$(COMPOSE) exec -T postgres sh -c 'PGPASSWORD="$$(cat /run/secrets/postgres_password)" exec psql -q -U hdp_admin -d postgres -c "DROP DATABASE IF EXISTS healthcare_golden WITH (FORCE)" -c "CREATE DATABASE healthcare_golden"'
+	$(COMPOSE) run --rm -e HDP_DB=healthcare_golden migrate up
+	uv run pytest -m golden
 
 test-airflow: ## Run Airflow tests (needs: make airflow-up)
 	uv run pytest -m airflow

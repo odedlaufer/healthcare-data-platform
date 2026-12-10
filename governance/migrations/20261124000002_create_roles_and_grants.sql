@@ -1,17 +1,19 @@
 -- migrate:up
 
 -- Group roles (NOLOGIN). Login users and service accounts are granted membership later.
-CREATE ROLE engineer NOLOGIN;
+-- Roles belong to the cluster, not the database: a second database in it (the golden
+-- tests' scratch database) finds them already there.
+DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'engineer') THEN CREATE ROLE engineer NOLOGIN; END IF; END $$;
 COMMENT ON ROLE engineer IS 'Pipeline service: owns all zone schemas and their objects; writes everywhere.';
-CREATE ROLE steward NOLOGIN;
+DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'steward') THEN CREATE ROLE steward NOLOGIN; END IF; END $$;
 COMMENT ON ROLE steward IS 'Data steward: reads identified data (raw_phi, mpi, deid, census), reviews match queue. Audited.';
-CREATE ROLE analyst NOLOGIN;
+DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'analyst') THEN CREATE ROLE analyst NOLOGIN; END IF; END $$;
 COMMENT ON ROLE analyst IS 'Analyst: reads de-identified and OMOP data; never identified zones.';
-CREATE ROLE researcher NOLOGIN;
+DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'researcher') THEN CREATE ROLE researcher NOLOGIN; END IF; END $$;
 COMMENT ON ROLE researcher IS 'Researcher: vocabularies and small-cell-suppressed views only; no row-level person data.';
-CREATE ROLE census_viewer NOLOGIN;
+DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'census_viewer') THEN CREATE ROLE census_viewer NOLOGIN; END IF; END $$;
 COMMENT ON ROLE census_viewer IS 'Operations: census counts only; never person_key.';
-CREATE ROLE pgaudit_auditor NOLOGIN;
+DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pgaudit_auditor') THEN CREATE ROLE pgaudit_auditor NOLOGIN; END IF; END $$;
 COMMENT ON ROLE pgaudit_auditor IS 'pgaudit object-audit role: privileges granted to it are what gets logged (GOV-4).';
 
 -- Lock down the database and the public schema.
