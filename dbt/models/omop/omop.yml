@@ -242,3 +242,13 @@ models:
               arguments:
                 to: ref('person')
                 field: person_id
+
+  - name: cdm_source
+    description: OMOP CDM 5.4 cdm_source, the one row describing this CDM that DQD and Achilles read.
+    columns:
+      - name: cdm_source_name
+        data_tests: [unique, not_null]
+      - name: vocabulary_version
+        data_tests: [not_null]
+      - name: cdm_version_concept_id
+        data_tests: [not_null]

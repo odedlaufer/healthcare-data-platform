@@ -19,3 +19,4 @@ sources:
     tables:
       - name: concept
       - name: concept_relationship
+      - name: vocabulary

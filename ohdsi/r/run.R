@@ -1,0 +1,67 @@
+# Run the OHDSI Data Quality Dashboard (FR-CDM7) or Achilles (FR-CDM8) on the OMOP CDM.
+#
+#   docker compose --profile ohdsi run --rm ohdsi dqd
+#   docker compose --profile ohdsi run --rm ohdsi achilles
+#
+# Connects as the platform's admin with the engineer role set for the session, so results are
+# owned by engineer and readable through the results schema's default privileges. The
+# password is read from the Docker secret, never from the environment or the command line.
+# DatabaseConnector evaluates the credentials lazily, in each worker DQD starts, so the
+# password is given as the expression that reads the secret, not as a variable a worker
+# cannot see.
+# Results go to the results schema and to /output (data/ohdsi on the host).
+
+args <- commandArgs(trailingOnly = TRUE)
+task <- if (length(args) > 0) args[[1]] else ""
+if (!task %in% c("dqd", "achilles")) stop("usage: run.R dqd | achilles")
+
+connection <- DatabaseConnector::createConnectionDetails(
+  dbms = "postgresql",
+  server = paste0(Sys.getenv("HDP_PG_HOST", "postgres"), "/healthcare"),
+  port = as.integer(Sys.getenv("HDP_PG_PORT", "5432")),
+  user = "hdp_admin",
+  password = readLines("/run/secrets/postgres_password", warn = FALSE)[[1]],
+  extraSettings = "options=-c%20role=engineer"
+)
+threads <- as.integer(Sys.getenv("OHDSI_THREADS", "1"))
+output <- "/output"
+cat(readLines("/opt/ohdsi/versions.txt"), sep = "\n")
+
+if (task == "dqd") {
+  # DQD 2.9.1 with DatabaseConnector 8 closes its connection twice after writing the results,
+  # and the second close fails on the NULL connection. That error is ignored only when this
+  # run wrote a results file; any other failure stops the run.
+  started <- Sys.time()
+  results_file <- file.path(output, "dqd", "dqd_results.json")
+  tryCatch(DataQualityDashboard::executeDqChecks(
+    connectionDetails = connection,
+    cdmDatabaseSchema = "cdm",
+    resultsDatabaseSchema = "results",
+    vocabDatabaseSchema = "vocab",
+    cohortDatabaseSchema = "cdm",
+    cdmSourceName = "hdp",
+    cdmVersion = "5.4",
+    numThreads = threads,
+    outputFolder = file.path(output, "dqd"),
+    outputFile = "dqd_results.json",
+    writeToTable = TRUE,
+    writeTableName = "dqdashboard_results",
+    verboseMode = FALSE
+  ), error = function(e) {
+    fresh <- file.exists(results_file) && file.mtime(results_file) >= started
+    if (!fresh || !grepl("jConnection", paste(deparse(conditionCall(e)), collapse = ""))) stop(e)
+    message("DQD finished; ignored its failed second disconnect: ", conditionMessage(e))
+  })
+} else {
+  Achilles::achilles(
+    connectionDetails = connection,
+    cdmDatabaseSchema = "cdm",
+    resultsDatabaseSchema = "results",
+    vocabDatabaseSchema = "vocab",
+    sourceName = "hdp",
+    cdmVersion = "5.4",
+    createIndices = FALSE,
+    numThreads = 1,
+    outputFolder = file.path(output, "achilles")
+  )
+}
