@@ -15,6 +15,10 @@ clean-targets: [target, dbt_packages]
 flags:
   send_anonymous_usage_stats: false
 
+vars:
+  # Sources DQ-11 blocks publishing on (ADR-010). MIMIC is measured and reported, not gated.
+  dq11_gated_sources: [hospital_a]
+
 models:
   hdp_omop:
     # Build state (id maps, staging): schema omop_stage, engineer only.
@@ -32,6 +36,20 @@ models:
       +on_schema_change: fail
       +pre-hook: "TRUNCATE {{ this }}"
 
+    # Mapping reports (FR-CDM5, DQ-11): counts and codes, no person data. Engineer only.
+    ops:
+      +schema: ops
+      +materialized: table
+
 seeds:
   hdp_omop:
     +schema: omop_stage
+    # OHDSI's MIMIC-IV mappings of MIMIC's local codes, vendored unchanged (Apache-2.0,
+    # github.com/OHDSI/MIMIC custom_mapping_csv at d209ed3; see docs/data-sources.md).
+    ohdsi_mimic:
+      +column_types:
+        concept_code: text
+        target_concept_id: integer
+        standard_concept: text
+        invalid_reason: text
+        invalid_reason_cr: text

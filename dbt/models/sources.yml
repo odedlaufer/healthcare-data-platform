@@ -7,9 +7,15 @@ sources:
     tables:
       - name: person
       - name: encounter
+      - name: condition
+      - name: procedure
+      - name: observation
+      - name: medication_request
+      - name: immunization
 
   - name: vocab
     description: OHDSI Athena vocabularies (FR-CDM1, ADR-005).
     schema: vocab
     tables:
       - name: concept
+      - name: concept_relationship

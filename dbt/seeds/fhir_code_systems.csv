@@ -1,0 +1,15 @@
+system_pattern,vocabulary_id,dot_after,licence_restricted
+http://snomed.info/sct,SNOMED,,false
+http://loinc.org,LOINC,,false
+http://www.nlm.nih.gov/research/umls/rxnorm,RxNorm,,false
+http://hl7.org/fhir/sid/cvx,CVX,,false
+http://hl7.org/fhir/sid/ndc,NDC,,false
+http://hl7.org/fhir/sid/icd-10-cm,ICD10CM,3,false
+http://hl7.org/fhir/sid/icd-10,ICD10,3,false
+http://hl7.org/fhir/sid/icd-9-cm,ICD9CM,3,false
+%mimic-diagnosis-icd9%,ICD9CM,3,false
+%mimic-diagnosis-icd10%,ICD10CM,3,false
+%mimic-procedure-icd9%,ICD9Proc,2,false
+%mimic-procedure-icd10%,ICD10PCS,,false
+http://www.ada.org/cdt,CDT,,true
+http://www.ama-assn.org/go/cpt,CPT4,,true
