@@ -38,7 +38,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -148,6 +148,18 @@ cdm-build: up ## dbt build: the OMOP CDM from the de-identified zone, with its t
 
 cdm-gate: up ## Publish gate: vocabulary mapping >= 98% per source and OMOP table (DQ-11), after cdm-build
 	uv run python -m hdp_env.dbt_runner test --select tag:dq11
+
+ohdsi-image: ## Build the pinned R image for DQD and Achilles (ADR-003; 10 to 30 min the first time)
+	$(COMPOSE) --profile ohdsi build ohdsi
+
+cdm-dqd: up ## OHDSI Data Quality Dashboard on the CDM into results and data/ohdsi/dqd (FR-CDM7), after cdm-build
+	mkdir -p data/ohdsi
+	$(COMPOSE) --profile ohdsi run --rm ohdsi dqd
+	uv run python -m ohdsi.dqd_gate data/ohdsi/dqd/dqd_results.json
+
+cdm-achilles: up ## Achilles characterisation of the CDM into results and data/ohdsi/achilles (FR-CDM8, OBS-3)
+	mkdir -p data/ohdsi
+	$(COMPOSE) --profile ohdsi run --rm ohdsi achilles
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down

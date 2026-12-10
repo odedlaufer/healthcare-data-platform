@@ -304,6 +304,27 @@ services:
     mem_limit: 4g
     restart: "no"
 
+  ohdsi:
+    # OHDSI's R tools, DataQualityDashboard and Achilles, in a pinned image (ADR-003).
+    profiles: [ohdsi]
+    build:
+      context: ohdsi/r
+    image: hdp/ohdsi-r:4.6.1-cran-2026-12-01
+    user: "${HOST_UID:-1000}"
+    environment:
+      HDP_PG_HOST: postgres
+      HDP_PG_PORT: "5432"
+      OHDSI_THREADS: "4"
+    secrets:
+      - postgres_password
+    volumes:
+      - ./data/ohdsi:/output
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 4g
+    restart: "no"
+
 secrets:
   # Values come from .env (git-ignored, mode 600), created by `make secrets`. Each is mounted
   # into the services that need it as a file under /run/secrets, never as an environment value.
