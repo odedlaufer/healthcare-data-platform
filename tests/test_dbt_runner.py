@@ -76,6 +76,8 @@ def test_the_project_parses(monkeypatch: pytest.MonkeyPatch) -> None:
         "observation",
         "death",
         "cdm_source",
+        "drug_era",
+        "condition_era",
     ):
         assert models[name]["schema"] == "cdm"
         assert models[name]["config"]["materialized"] == "incremental"
