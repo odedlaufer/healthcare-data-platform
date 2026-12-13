@@ -34,7 +34,7 @@ FHIR_VALIDATE_RUN ?=
 MIMIC_SUMS_SHA256 ?= 582688e274af7523f4db1cdebcd88395628a0256084bc0cc20b14884a418b69c
 # As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
 CLINIC_B_UNIQUE_POPULATION ?= $(shell awk 'BEGIN { n = $(SYNTHEA_POPULATION) * $(CLINIC_B_SAMPLE_RATE); printf "%d", (n == int(n)) ? n : int(n) + 1 }')
-AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer
+AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer ohdsi-jobs
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
@@ -56,8 +56,9 @@ up: secrets ## Start the core stack, create buckets and apply migrations
 	$(COMPOSE) run --rm migrate up
 	$(COMPOSE) run --rm airflow-db-init
 
-airflow-up: up ## Start Airflow on top of the core stack
-	$(COMPOSE) build airflow-init
+airflow-up: up ## Start Airflow on top of the core stack, with the OHDSI job service (ADR-012)
+	mkdir -p data/ohdsi
+	$(COMPOSE) build airflow-init ohdsi-jobs
 	$(COMPOSE) run --rm airflow-init
 	$(COMPOSE) up -d --wait $(AIRFLOW_SERVICES)
 

@@ -30,6 +30,10 @@ x-airflow: &airflow
     HDP_PG_PORT: "5432"
     HDP_S3_ENDPOINT: http://seaweedfs:8333
     HDP_FHIR_URL: http://hapi:8080/fhir
+    HDP_OHDSI_URL: http://ohdsi-jobs:8787
+    # The dbt project is mounted read-only: its build output and logs go to the container.
+    DBT_TARGET_PATH: /tmp/dbt/target
+    DBT_LOG_PATH: /tmp/dbt/logs
   secrets:
     - airflow_db_password
     - airflow_fernet_key
@@ -39,12 +43,19 @@ x-airflow: &airflow
     - postgres_password
     - s3_access_key
     - s3_secret_key
+    - deid_hmac_key
+    - ohdsi_job_token
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro
     - airflow-logs:/opt/airflow/logs
     - ./hdp_env:/opt/hdp/hdp_env:ro
     - ./ingest:/opt/hdp/ingest:ro
     - ./sources:/opt/hdp/sources:ro
+    - ./mpi:/opt/hdp/mpi:ro
+    - ./deid:/opt/hdp/deid:ro
+    - ./dbt:/opt/hdp/dbt:ro
+    - ./ohdsi:/opt/hdp/ohdsi:ro
+    - ./data/ohdsi:/opt/hdp/data/ohdsi:ro
   depends_on:
     postgres:
       condition: service_healthy
@@ -325,6 +336,33 @@ services:
     mem_limit: 4g
     restart: "no"
 
+  ohdsi-jobs:
+    # The same image as a job service, so Airflow needs no Docker access (ADR-012).
+    # On the Compose network only: no published port.
+    profiles: [airflow]
+    build:
+      context: ohdsi/r
+    image: hdp/ohdsi-r:4.6.1-cran-2026-12-01
+    user: "${HOST_UID:-1000}"
+    entrypoint:
+      - Rscript
+      - -e
+      - plumber::pr_run(plumber::pr_set_docs(plumber::pr('/opt/ohdsi/jobs.R'), FALSE), host = '0.0.0.0', port = 8787)
+    environment:
+      HDP_PG_HOST: postgres
+      HDP_PG_PORT: "5432"
+      OHDSI_THREADS: "4"
+    secrets:
+      - postgres_password
+      - ohdsi_job_token
+    volumes:
+      - ./data/ohdsi:/output
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 4g
+    restart: unless-stopped
+
 secrets:
   # Values come from .env (git-ignored, mode 600), created by `make secrets`. Each is mounted
   # into the services that need it as a file under /run/secrets, never as an environment value.
@@ -346,6 +384,10 @@ secrets:
     environment: AIRFLOW_ADMIN_PASSWORD
   hapi_db_password:
     environment: HAPI_DB_PASSWORD
+  deid_hmac_key:
+    environment: DEID_HMAC_KEY
+  ohdsi_job_token:
+    environment: OHDSI_JOB_TOKEN
 
 volumes:
   pgdata:

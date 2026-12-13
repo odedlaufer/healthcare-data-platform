@@ -24,6 +24,21 @@ INGEST_CHAINS = (
     ("mimic_download", "mimic_validate", "mimic_flatten"),
     ("clinic_b_load",),
 )
+OMOP_DAG = "mpi_deid_omop"
+# From the raw zone to a checked CDM, one task after another (FR-AF2).
+OMOP_CHAIN = (
+    "mpi_standardise",
+    "mpi_match",
+    "mpi_score",
+    "deid_build",
+    "deid_notes",
+    "cdm_build",
+    "phi_scan",
+    "dq11_gate",
+    "dqd",
+    "dq12_gate",
+    "achilles",
+)
 COMPONENTS = ("metadatabase", "scheduler", "triggerer", "dag_processor")
 
 
@@ -68,7 +83,7 @@ def test_wrong_password_is_rejected() -> None:
 def test_dags_import_without_errors(token: str) -> None:
     assert _request("/api/v2/importErrors", token=token)["total_entries"] == 0
     dag_ids = {dag["dag_id"] for dag in _request("/api/v2/dags", token=token)["dags"]}
-    assert {SMOKE_DAG, WORKER_DAG, INGEST_DAG} <= dag_ids
+    assert {SMOKE_DAG, WORKER_DAG, INGEST_DAG, OMOP_DAG} <= dag_ids
 
 
 def test_fhir_ingest_runs_each_source_in_order(token: str) -> None:
@@ -78,6 +93,14 @@ def test_fhir_ingest_runs_each_source_in_order(token: str) -> None:
     for chain in INGEST_CHAINS:
         for task, after in zip(chain, (*chain[1:], None), strict=True):
             assert downstream[task] == ({after} if after else set()), task
+
+
+def test_mpi_deid_omop_runs_its_steps_in_order(token: str) -> None:
+    tasks = _request(f"/api/v2/dags/{OMOP_DAG}/tasks", token=token)["tasks"]
+    downstream = {task["task_id"]: set(task["downstream_task_ids"]) for task in tasks}
+    assert set(downstream) == set(OMOP_CHAIN)
+    for task, after in zip(OMOP_CHAIN, (*OMOP_CHAIN[1:], None), strict=True):
+        assert downstream[task] == ({after} if after else set()), task
 
 
 def _run_to_completion(dag_id: str, token: str, timeout: float = 120) -> str:

@@ -19,7 +19,7 @@ hdp_worker_check). A failed check exits non-zero, which fails the task and stops
 from datetime import timedelta
 
 from airflow.providers.standard.operators.bash import BashOperator
-from airflow.sdk import dag
+from airflow.sdk import Asset, dag
 
 RUN_PLATFORM = 'cd "$HDP_CODE" && "$HDP_PYTHON" -m'
 # Keep in step with MIMIC_RELEASE and MIMIC_SUMS_SHA256 in the Makefile (a test checks it).
@@ -27,13 +27,22 @@ MIMIC_RELEASE = "2.1.0"
 MIMIC_SUMS_SHA256 = "582688e274af7523f4db1cdebcd88395628a0256084bc0cc20b14884a418b69c"
 
 
-def platform(task_id: str, command: str, minutes: int, retries: int = 0) -> BashOperator:
+def raw_zone(source: str) -> Asset:
+    """A source's raw zone, updated when its load succeeds; mpi_deid_omop runs once all three
+    are (FR-AF4)."""
+    return Asset(f"hdp://raw_phi/{source}")
+
+
+def platform(
+    task_id: str, command: str, minutes: int, retries: int = 0, outlets: list[Asset] | None = None
+) -> BashOperator:
     return BashOperator(
         task_id=task_id,
         bash_command=f"{RUN_PLATFORM} {command}",
         execution_timeout=timedelta(minutes=minutes),
         retries=retries,
         retry_delay=timedelta(minutes=2),
+        outlets=outlets or [],
     )
 
 
@@ -49,7 +58,12 @@ def fhir_ingest() -> None:
     (
         platform("hospital_a_export", "ingest.bulk_export --source hospital_a", 30)
         >> platform("hospital_a_validate", "ingest.validate --source hospital_a", 60)
-        >> platform("hospital_a_flatten", "ingest.raw_load --source hospital_a", 30)
+        >> platform(
+            "hospital_a_flatten",
+            "ingest.raw_load --source hospital_a",
+            30,
+            outlets=[raw_zone("hospital_a")],
+        )
     )
     (
         platform(
@@ -59,9 +73,14 @@ def fhir_ingest() -> None:
             retries=2,
         )
         >> platform("mimic_validate", f"ingest.validate --source mimic --run {MIMIC_RELEASE}", 30)
-        >> platform("mimic_flatten", f"ingest.raw_load --source mimic --run {MIMIC_RELEASE}", 30)
+        >> platform(
+            "mimic_flatten",
+            f"ingest.raw_load --source mimic --run {MIMIC_RELEASE}",
+            30,
+            outlets=[raw_zone("mimic")],
+        )
     )
-    platform("clinic_b_load", "ingest.clinic_b load", 10)
+    platform("clinic_b_load", "ingest.clinic_b load", 10, outlets=[raw_zone("clinic_b")])
 
 
 fhir_ingest()
