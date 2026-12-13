@@ -336,3 +336,26 @@ def test_ed_and_icu_stays_are_details_of_their_admission(golden: Golden) -> None
         "SELECT visit_occurrence_id, visit_detail_id FROM cdm.measurement"
         " WHERE measurement_source_value = '220045'"
     ) == [(visit, icu)]
+
+
+def test_the_marts_and_their_suppressed_researcher_views(golden: Golden) -> None:
+    hospital_a, mimic = golden.person_id(HOSPITAL_A), golden.person_id(MIMIC)
+    # Both have type 2 diabetes, a descendant of the cohort's concept; only Hospital A's
+    # patient has an HbA1c (6.1 %, in control).
+    assert sorted(
+        golden.rows("SELECT person_id, last_hba1c_percent, in_control FROM marts.diabetes_hba1c")
+    ) == sorted([(hospital_a, Decimal("6.1"), True), (mimic, None, None)])
+    # MIMIC's admission is the only inpatient stay: an index stay with no readmission, and
+    # its ICU stay is counted apart; both fall in the diabetes group.
+    assert golden.rows("SELECT person_id, readmitted_30d FROM marts.readmissions_30d") == [
+        (mimic, False)
+    ]
+    assert sorted(golden.rows("SELECT unit, condition_group, stays FROM marts.length_of_stay")) == [
+        ("icu", "diabetes", 1),
+        ("inpatient", "diabetes", 1),
+    ]
+    # Two people: every count is under 11, so the researcher sees rows but no figure.
+    assert golden.rows(
+        "SELECT count(*) > 0, count(cohort), count(tested), count(share_in_control)"
+        " FROM marts.researcher_diabetes_hba1c"
+    ) == [(True, 0, 0, 0)]

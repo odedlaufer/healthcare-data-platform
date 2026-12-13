@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: readmissions_30d
+    description: Every inpatient stay as an index stay, with any readmission within 30 days of its discharge (FR-AN1, ADR-013).
+    columns:
+      - name: index_visit_id
+        data_tests: [unique, not_null]
+      - name: person_id
+        data_tests: [not_null]
+      - name: readmitted_30d
+        data_tests: [not_null]
+
+  - name: length_of_stay
+    description: Length of stay in days by unit, condition group and month of discharge (FR-AN2, ADR-013).
+    columns:
+      - name: stays
+        data_tests: [not_null]
+      - name: unit
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [inpatient, icu]
+
+  - name: diabetes_hba1c
+    description: The diabetes cohort with each person's last HbA1c and whether it is in control (FR-AN3, ADR-013).
+    columns:
+      - name: person_id
+        data_tests: [unique, not_null]
+
+  - name: ed_trends
+    description: Emergency visits by day and hour of arrival, per care site (FR-AN4).
+
+  - name: ed_top_conditions
+    description: Conditions recorded at emergency visits, most frequent first, per care site (FR-AN4).
+
+  - name: researcher_readmissions_by_month
+    description: 30-day readmissions by month and care site; counts under 11 suppressed (FR-AN1, FR-AN5).
+  - name: researcher_length_of_stay
+    description: Length of stay by unit, condition group and month; groups under 11 stays suppressed (FR-AN2, FR-AN5).
+  - name: researcher_diabetes_hba1c
+    description: HbA1c control in the diabetes cohort by care site; counts under 11 suppressed (FR-AN3, FR-AN5).
+  - name: researcher_ed_visits_by_month
+    description: Emergency visits by month and hour of arrival; counts under 11 suppressed (FR-AN4, FR-AN5).

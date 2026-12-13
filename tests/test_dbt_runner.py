@@ -83,6 +83,27 @@ def test_the_project_parses(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         assert models[name]["schema"] == "cdm"
         assert models[name]["config"]["materialized"] == "incremental"
+    assert models["condition_group_events"]["schema"] == "omop_stage"
+    for name in (
+        "readmissions_30d",
+        "length_of_stay",
+        "diabetes_hba1c",
+        "ed_trends",
+        "ed_top_conditions",
+    ):
+        assert models[name]["schema"] == "marts"
+        assert models[name]["config"]["materialized"] == "table"
+        assert not models[name]["config"]["grants"]
+    for name in (
+        "researcher_readmissions_by_month",
+        "researcher_length_of_stay",
+        "researcher_diabetes_hba1c",
+        "researcher_ed_visits_by_month",
+    ):
+        assert models[name]["schema"] == "marts"
+        assert models[name]["config"]["materialized"] == "view"
+        assert models[name]["config"]["grants"] == {"select": ["researcher"]}
+    assert {"dq15"} <= set(tests["dq15_researcher_views_suppress_small_cells"]["tags"])
 
 
 # Integration: needs make cdm-build -----------------------------------------------------------

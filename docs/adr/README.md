@@ -14,3 +14,4 @@
 | [ADR-010](ADR-010-dq11-gates-hospital-a.md) | DQ-11 gates Hospital A; MIMIC's mapping is measured and reported | Accepted |
 | [ADR-011](ADR-011-encounter-hierarchy.md) | Encounters that are part of another are visit details | Accepted |
 | [ADR-012](ADR-012-ohdsi-job-service.md) | Airflow runs the OHDSI R tools through a job service, not the Docker socket | Accepted |
+| [ADR-013](ADR-013-mart-definitions.md) | How the marts define readmission, length of stay, the diabetes cohort and ED trends | Accepted |

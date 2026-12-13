@@ -1,0 +1,17 @@
+condition_group,priority,ancestor_concept_id,snomed_code
+diabetes,1,201820,44054006
+diabetes,1,201820,73211009
+diabetes,1,201820,46635009
+heart_failure,2,316139,88805009
+heart_failure,2,316139,84114007
+sepsis,3,132797,91302008
+pneumonia,4,255848,233604007
+copd,5,255573,185086009
+copd,5,255573,13645005
+asthma,6,317009,195967001
+chronic_kidney_disease,7,46271022,431855005
+chronic_kidney_disease,7,46271022,431856006
+chronic_kidney_disease,7,46271022,433144002
+chronic_kidney_disease,7,46271022,431857002
+hypertension,8,316866,38341003
+hypertension,8,316866,59621000
