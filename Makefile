@@ -30,6 +30,8 @@ FHIR_EXPORT_SINCE ?=
 FHIR_FLATTEN_RUN ?=
 FHIR_VALIDATE_RATE ?= 0.05
 FHIR_VALIDATE_RUN ?=
+ADT_DAYS ?= 365
+ADT_SEED ?= 20261213
 # SHA-256 of the release's SHA256SUMS.txt, pinned when the release was adopted.
 MIMIC_SUMS_SHA256 ?= 582688e274af7523f4db1cdebcd88395628a0256084bc0cc20b14884a418b69c
 # As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
@@ -38,7 +40,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -161,6 +163,9 @@ cdm-dqd: up ## OHDSI Data Quality Dashboard on the CDM into results and data/ohd
 cdm-achilles: up ## Achilles characterisation of the CDM into results and data/ohdsi/achilles (FR-CDM8, OBS-3)
 	mkdir -p data/ohdsi
 	$(COMPOSE) --profile ohdsi run --rm ohdsi achilles
+
+adt-generate: up ## ADT feed from Hospital A's inpatient and emergency encounters, with its truth census (FR-ADT1)
+	uv run python -m adt.generate --days $(ADT_DAYS) --seed $(ADT_SEED)
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
