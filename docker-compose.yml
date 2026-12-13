@@ -363,6 +363,74 @@ services:
     mem_limit: 4g
     restart: unless-stopped
 
+  rabbitmq:
+    # The ADT feed's broker (ADR-004). The password comes from the Docker secret: written into
+    # a config file at start, never an environment value.
+    profiles: [adt]
+    image: rabbitmq:4.3.8-management
+    hostname: rabbitmq
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        printf 'default_user = hdp\ndefault_pass = %s\n' "$$(cat /run/secrets/rabbitmq_password)"
+        > /etc/rabbitmq/conf.d/90-hdp.conf && exec docker-entrypoint.sh rabbitmq-server
+    secrets:
+      - rabbitmq_password
+    ports:
+      - "127.0.0.1:45672:5672"
+      - "127.0.0.1:48672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    mem_limit: 512m
+    restart: unless-stopped
+
+  adt-listener:
+    # MLLP listener (FR-ADT2): the platform image's interpreter and the adt code, read-only.
+    profiles: [adt]
+    build:
+      context: airflow
+    image: hdp/airflow:3.4.0-python3.12-hdp
+    user: "${AIRFLOW_UID:-50000}:0"
+    entrypoint: ["/opt/hdp-venv/bin/python", "-m", "adt.listener"]
+    working_dir: /opt/hdp
+    environment:
+      HDP_PG_HOST: postgres
+      HDP_PG_PORT: "5432"
+      HDP_AMQP_HOST: rabbitmq
+      HDP_AMQP_PORT: "5672"
+      HDP_MLLP_BIND: 0.0.0.0
+    secrets:
+      - postgres_password
+      - rabbitmq_password
+    volumes:
+      - ./adt:/opt/hdp/adt:ro
+      - ./hdp_env:/opt/hdp/hdp_env:ro
+    ports:
+      - "127.0.0.1:42575:2575"
+    healthcheck:
+      test:
+        - CMD
+        - /opt/hdp-venv/bin/python
+        - -c
+        - import socket; socket.create_connection(('127.0.0.1', 2575), 2).close()
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
 secrets:
   # Values come from .env (git-ignored, mode 600), created by `make secrets`. Each is mounted
   # into the services that need it as a file under /run/secrets, never as an environment value.
@@ -388,9 +456,12 @@ secrets:
     environment: DEID_HMAC_KEY
   ohdsi_job_token:
     environment: OHDSI_JOB_TOKEN
+  rabbitmq_password:
+    environment: RABBITMQ_PASSWORD
 
 volumes:
   pgdata:
   seaweedfs-data:
   airflow-logs:
   hapi-pgdata:
+  rabbitmq-data:

@@ -111,3 +111,13 @@ def test_mllp_frames_split_across_reads_are_reassembled() -> None:
 )
 def test_timestamps_are_read_as_utc(text: str, expected: datetime) -> None:
     assert hl7.parse_timestamp(text) == expected
+
+
+def test_an_acknowledgement_reads_back_its_code_id_and_text() -> None:
+    assert hl7.parse_ack(hl7.acknowledgement("AR", "C|1", "bad ^ field")) == (
+        "AR",
+        "C|1",
+        "bad ^ field",
+    )
+    with pytest.raises(hl7.HL7Error):
+        hl7.parse_ack("MSH|^~\\&|x\r")

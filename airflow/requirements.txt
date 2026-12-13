@@ -465,6 +465,10 @@ phonenumbers==9.0.45 \
     --hash=sha256:2bfce602d4256317daedaf54749d09c37dca6013f2d35b6c640b763206f93b80 \
     --hash=sha256:965de6fdf10f5f6f2278154ad461713204f75e197f9fa8244710c52808a48794
     # via presidio-analyzer
+pika==1.5.1 \
+    --hash=sha256:251ec51a8064edeac1c41e549355774beb8cc9662b646e7a87b1794fda0a47ce \
+    --hash=sha256:da53d09a683bcf802e03dd6fe1cc807d33174704edd27ad9458908b7ee89c1d5
+    # via healthcare-data-platform
 polars==2.2.0 \
     --hash=sha256:892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f \
     --hash=sha256:fce26202b9b6c3b6f4139dccef29ed46303d9461d30d9dab9965cc552e44c8b1
