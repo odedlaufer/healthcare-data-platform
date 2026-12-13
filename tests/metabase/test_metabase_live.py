@@ -1,5 +1,5 @@
-"""The live census dashboard (FR-ADT5): every question runs, and Metabase's login for it can
-read the census counts and nothing else."""
+"""The live dashboards (FR-ADT5, FR-AN6): every question runs through its data source, and
+each source's login reads its own views and nothing beyond them."""
 
 from collections.abc import Iterator
 from typing import Any
@@ -12,6 +12,20 @@ from metabase import provision
 
 pytestmark = pytest.mark.metabase
 
+QUESTIONS = [(board, q) for board in provision.BOARDS for q in board.questions]
+# What each source's login must be refused (the census and research logins are also refused
+# the identified zone; every login is refused audit.events).
+FORBIDDEN = [
+    (provision.CENSUS, "SELECT person_key FROM census.bed_state"),
+    (provision.CENSUS, "SELECT mrn FROM raw_phi.fhir_patient"),
+    (provision.RESEARCH, "SELECT person_id FROM marts.readmissions_30d"),
+    (provision.RESEARCH, "SELECT person_id FROM cdm.person"),
+    (provision.QUALITY, "SELECT code FROM ops.unmapped_codes LIMIT 1"),
+    (provision.QUALITY, "SELECT person_key FROM deid.person"),
+    (provision.GOVERNANCE, "SELECT statement FROM audit.events"),
+    (provision.GOVERNANCE, "SELECT mrn FROM raw_phi.fhir_patient"),
+]
+
 
 @pytest.fixture(scope="module")
 def client() -> Iterator[httpx.Client]:
@@ -21,41 +35,37 @@ def client() -> Iterator[httpx.Client]:
         yield http
 
 
-def _run_sql(client: httpx.Client, sql: str) -> dict[str, Any]:
-    source = provision.find(client.get("/api/database").json(), provision.CENSUS_SOURCE)
-    assert source is not None
+def _run_sql(client: httpx.Client, source: provision.Source, sql: str) -> dict[str, Any]:
+    database = provision.find(client.get("/api/database").json(), source.name)
+    assert database is not None, source.name
     response = client.post(
         "/api/dataset",
-        json={"type": "native", "native": {"query": sql}, "database": source["id"]},
+        json={"type": "native", "native": {"query": sql}, "database": database["id"]},
     )
     body: dict[str, Any] = response.json()
     return body
 
 
-def test_the_dashboard_shows_every_question(client: httpx.Client) -> None:
-    board = provision.find(client.get("/api/dashboard").json(), provision.DASHBOARD)
-    assert board is not None
-    detail = client.get(f"/api/dashboard/{board['id']}").json()
-    names = {dashcard["card"]["name"] for dashcard in detail["dashcards"]}
-    assert names == {question.name for question in provision.QUESTIONS}
+@pytest.mark.parametrize("board", provision.BOARDS, ids=lambda b: b.name)
+def test_each_dashboard_shows_its_questions(client: httpx.Client, board: provision.Board) -> None:
+    found = provision.find(client.get("/api/dashboard").json(), board.name)
+    assert found is not None
+    detail = client.get(f"/api/dashboard/{found['id']}").json()
+    assert {d["card"]["name"] for d in detail["dashcards"]} == {q.name for q in board.questions}
 
 
-@pytest.mark.parametrize("question", provision.QUESTIONS, ids=lambda q: q.name)
-def test_every_question_runs(client: httpx.Client, question: provision.Question) -> None:
-    result = _run_sql(client, question.sql)
+@pytest.mark.parametrize(("board", "question"), QUESTIONS, ids=lambda x: getattr(x, "name", ""))
+def test_every_question_runs(
+    client: httpx.Client, board: provision.Board, question: provision.Question
+) -> None:
+    result = _run_sql(client, board.source, question.sql)
     assert result.get("status") == "completed", result.get("error")
 
 
-@pytest.mark.parametrize(
-    "sql",
-    [
-        "SELECT person_key FROM census.bed_state",
-        "SELECT visit_id FROM census.visit_state",
-        "SELECT mrn FROM raw_phi.fhir_patient",
-        "SELECT person_id FROM cdm.person",
-    ],
-)
-def test_the_dashboard_login_cannot_read_beyond_the_counts(client: httpx.Client, sql: str) -> None:
-    result = _run_sql(client, sql)
+@pytest.mark.parametrize(("source", "sql"), FORBIDDEN, ids=lambda x: getattr(x, "user", x))
+def test_each_login_cannot_read_beyond_its_views(
+    client: httpx.Client, source: provision.Source, sql: str
+) -> None:
+    result = _run_sql(client, source, sql)
     assert result.get("status") == "failed"
     assert "permission denied" in str(result.get("error", "")).lower()

@@ -486,6 +486,9 @@ services:
       - postgres_password
       - metabase_db_password
       - census_dashboard_password
+      - research_dashboard_password
+      - quality_dashboard_password
+      - governance_dashboard_password
     volumes:
       - ./governance/postgres:/opt/hdp:ro
     restart: "no"
@@ -560,6 +563,12 @@ secrets:
     environment: METABASE_ENCRYPTION_KEY
   census_dashboard_password:
     environment: CENSUS_DASHBOARD_PASSWORD
+  research_dashboard_password:
+    environment: RESEARCH_DASHBOARD_PASSWORD
+  quality_dashboard_password:
+    environment: QUALITY_DASHBOARD_PASSWORD
+  governance_dashboard_password:
+    environment: GOVERNANCE_DASHBOARD_PASSWORD
 
 volumes:
   pgdata:

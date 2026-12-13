@@ -35,10 +35,10 @@ models:
     description: Conditions recorded at emergency visits, most frequent first, per care site (FR-AN4).
 
   - name: researcher_readmissions_by_month
-    description: 30-day readmissions by month and care site; counts under 11 suppressed (FR-AN1, FR-AN5).
+    description: 30-day readmissions by month and source; counts under 11 suppressed (FR-AN1, FR-AN5).
   - name: researcher_length_of_stay
     description: Length of stay by unit, condition group and month; groups under 11 stays suppressed (FR-AN2, FR-AN5).
   - name: researcher_diabetes_hba1c
-    description: HbA1c control in the diabetes cohort by care site; counts under 11 suppressed (FR-AN3, FR-AN5).
+    description: HbA1c control in the diabetes cohort; counts under 11 suppressed (FR-AN3, FR-AN5).
   - name: researcher_ed_visits_by_month
-    description: Emergency visits by month and hour of arrival; counts under 11 suppressed (FR-AN4, FR-AN5).
+    description: Emergency visits by source, month and hour of arrival; counts under 11 suppressed (FR-AN4, FR-AN5).
