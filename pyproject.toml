@@ -40,7 +40,7 @@ python-version = "3.12"
 # The folders `make typecheck` gives mypy. ty runs alongside mypy (`make typecheck-ty`) and is
 # not part of `make check` until it matches mypy's strict mode.
 [tool.ty.src]
-include = ["sources", "ingest", "mpi", "deid", "adt", "metabase", "hdp_env", "tests", "ohdsi"]
+include = ["sources", "ingest", "mpi", "deid", "adt", "metabase", "audit", "hdp_env", "tests", "ohdsi"]
 
 [tool.mypy]
 python_version = "3.12"

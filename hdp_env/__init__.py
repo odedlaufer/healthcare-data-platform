@@ -11,6 +11,7 @@ the same services by their names on the Compose network. They are addresses, not
 """
 
 import os
+import sys
 from pathlib import Path
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
@@ -47,9 +48,25 @@ def secret(name: str, env_file: Path = ENV_FILE, secrets_dir: Path | None = None
     raise KeyError(f"secret {name} is not set: run `make secrets` to create {env_file.name}")
 
 
+def application_name() -> str:
+    """What a platform connection says it is, in the audit log (GOV-6): ``airflow/<dag>/<task>``
+    in an Airflow task, else ``hdp/<module>`` for the platform tool that is running."""
+    dag = os.environ.get("AIRFLOW_CTX_DAG_ID")
+    if dag:
+        name = f"airflow/{dag}/{os.environ.get('AIRFLOW_CTX_TASK_ID', '')}"
+    else:
+        spec = getattr(sys.modules.get("__main__"), "__spec__", None)
+        name = f"hdp/{spec.name if spec else Path(sys.argv[0]).stem}"
+    return name[:63]
+
+
 def warehouse_dsn(env_file: Path = ENV_FILE) -> str:
     """Connection string for the platform warehouse: ``HDP_DATABASE_URL`` if set, otherwise
-    the admin login on ``HDP_PG_HOST``:``HDP_PG_PORT`` (default: the local stack's port)."""
+    the admin login on ``HDP_PG_HOST``:``HDP_PG_PORT`` (default: the local stack's port).
+
+    Also sets ``PGAPPNAME`` for this process, unless set already, so its connections carry
+    :func:`application_name` into the audit log."""
+    os.environ.setdefault("PGAPPNAME", application_name())
     url = os.environ.get("HDP_DATABASE_URL")
     if url:
         return url

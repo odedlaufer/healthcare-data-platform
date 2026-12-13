@@ -35,9 +35,11 @@ READ_WRITE = frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"})
 
 # Which schemas each role can enter (section 7.1).
 SCHEMA_USAGE: dict[str, set[str]] = {
-    "steward": {"raw_phi", "mpi", "deid", "census"},
+    # The steward also reads the audit trail (GOV-5).
+    "steward": {"raw_phi", "mpi", "deid", "census", "audit"},
     "analyst": {"deid", "cdm", "vocab", "results", "marts"},
-    "researcher": {"vocab"},
+    # The researcher enters marts for its small-cell-suppressed views only (FR-AN5).
+    "researcher": {"vocab", "marts"},
     "census_viewer": {"census"},
 }
 
