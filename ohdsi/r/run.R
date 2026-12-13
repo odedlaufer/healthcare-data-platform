@@ -11,6 +11,10 @@
 # cannot see.
 # Results go to the results schema and to /output (data/ohdsi on the host).
 
+# DatabaseConnector writes its error reports to the working directory, and the job service
+# (jobs.R) starts this script from /opt/ohdsi, which the container user cannot write.
+setwd("/tmp")
+
 args <- commandArgs(trailingOnly = TRUE)
 task <- if (length(args) > 0) args[[1]] else ""
 if (!task %in% c("dqd", "achilles")) stop("usage: run.R dqd | achilles")
