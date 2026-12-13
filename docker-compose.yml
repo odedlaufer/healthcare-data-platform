@@ -55,6 +55,7 @@ x-airflow: &airflow
     - ./deid:/opt/hdp/deid:ro
     - ./dbt:/opt/hdp/dbt:ro
     - ./ohdsi:/opt/hdp/ohdsi:ro
+    - ./audit:/opt/hdp/audit:ro
     - ./data/ohdsi:/opt/hdp/data/ohdsi:ro
   depends_on:
     postgres:
@@ -79,6 +80,17 @@ services:
       - pgaudit.log_catalog=off
       - -c
       - "log_line_prefix=%m [%p] user=%u db=%d app=%a "
+      # The audit trail (ADR-014): the log also as JSON lines, read by audit.load.
+      - -c
+      - logging_collector=on
+      - -c
+      - log_destination=stderr,jsonlog
+      - -c
+      - log_timezone=UTC
+      - -c
+      - log_rotation_age=1d
+      - -c
+      - log_rotation_size=100MB
     environment:
       POSTGRES_USER: hdp_admin
       POSTGRES_DB: healthcare

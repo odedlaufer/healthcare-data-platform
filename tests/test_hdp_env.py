@@ -1,11 +1,12 @@
 """SEC-1: secrets are read from the environment first, then from a Docker secret file, then
 from .env; endpoints default to the local stack and follow the environment."""
 
+import os
 from pathlib import Path
 
 import pytest
 
-from hdp_env import fhir_url, landing_endpoint, secret, warehouse_dsn
+from hdp_env import application_name, fhir_url, landing_endpoint, secret, warehouse_dsn
 
 
 @pytest.fixture
@@ -124,3 +125,25 @@ def test_endpoints_default_to_local_ports_and_follow_the_environment(
     monkeypatch.setenv("HDP_FHIR_URL", "http://hapi:8080/fhir")
     assert landing_endpoint() == "http://seaweedfs:8333"
     assert fhir_url() == "http://hapi:8080/fhir"
+
+
+def test_an_airflow_task_names_its_dag_and_task(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AIRFLOW_CTX_DAG_ID", "mpi_deid_omop")
+    monkeypatch.setenv("AIRFLOW_CTX_TASK_ID", "deid_build")
+    assert application_name() == "airflow/mpi_deid_omop/deid_build"
+
+
+def test_a_platform_tool_names_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AIRFLOW_CTX_DAG_ID", raising=False)
+    assert application_name().startswith("hdp/")
+    assert len(application_name()) <= 63
+
+
+def test_connections_carry_the_application_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PGAPPNAME", "")
+    monkeypatch.delenv("PGAPPNAME")
+    monkeypatch.setenv("HDP_DATABASE_URL", "postgresql://u:p@db:5432/x")
+    monkeypatch.setenv("AIRFLOW_CTX_DAG_ID", "audit_load")
+    monkeypatch.setenv("AIRFLOW_CTX_TASK_ID", "load")
+    warehouse_dsn()
+    assert os.environ["PGAPPNAME"] == "airflow/audit_load/load"

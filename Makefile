@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-PACKAGES := sources ingest mpi deid adt metabase hdp_env
+PACKAGES := sources ingest mpi deid adt metabase audit hdp_env
 COMPOSE := docker compose --profile core --profile airflow --profile fhir --profile adt --profile metabase
 VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
 # Laptop scale (ADR-007); the PRD full scale is SYNTHEA_POPULATION=10000.
@@ -43,7 +43,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -179,6 +179,9 @@ adt-replay: ## Replay the ADT feed into the MLLP listener (ADT_SPEED simulated s
 
 adt-reset: ## Empty the live census and the ADT queues, for a fresh replay (needs: make adt-up)
 	uv run python -m adt.reset
+
+audit-load: ## Load the Postgres audit log into audit.events and raise alerts now (GOV-5, GOV-6; daily in the audit_load DAG)
+	uv run python -m audit.load
 
 metabase-up: up ## Start Metabase and create the census dashboard (FR-ADT5); admin login admin@hdp.local, METABASE_ADMIN_PASSWORD in .env
 	$(COMPOSE) run --rm metabase-db-init

@@ -15,3 +15,4 @@
 | [ADR-011](ADR-011-encounter-hierarchy.md) | Encounters that are part of another are visit details | Accepted |
 | [ADR-012](ADR-012-ohdsi-job-service.md) | Airflow runs the OHDSI R tools through a job service, not the Docker socket | Accepted |
 | [ADR-013](ADR-013-mart-definitions.md) | How the marts define readmission, length of stay, the diabetes cohort and ED trends | Accepted |
+| [ADR-014](ADR-014-audit-trail.md) | The audit trail is read from Postgres's JSON log, through Postgres | Accepted |

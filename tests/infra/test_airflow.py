@@ -83,7 +83,7 @@ def test_wrong_password_is_rejected() -> None:
 def test_dags_import_without_errors(token: str) -> None:
     assert _request("/api/v2/importErrors", token=token)["total_entries"] == 0
     dag_ids = {dag["dag_id"] for dag in _request("/api/v2/dags", token=token)["dags"]}
-    assert {SMOKE_DAG, WORKER_DAG, INGEST_DAG, OMOP_DAG} <= dag_ids
+    assert {SMOKE_DAG, WORKER_DAG, INGEST_DAG, OMOP_DAG, "audit_load"} <= dag_ids
 
 
 def test_fhir_ingest_runs_each_source_in_order(token: str) -> None:
