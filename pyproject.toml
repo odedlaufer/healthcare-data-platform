@@ -40,7 +40,7 @@ python-version = "3.12"
 # The folders `make typecheck` gives mypy. ty runs alongside mypy (`make typecheck-ty`) and is
 # not part of `make check` until it matches mypy's strict mode.
 [tool.ty.src]
-include = ["sources", "ingest", "mpi", "deid", "adt", "hdp_env", "tests", "ohdsi"]
+include = ["sources", "ingest", "mpi", "deid", "adt", "metabase", "hdp_env", "tests", "ohdsi"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -66,7 +66,7 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config"
-markers = ["integration: needs the running Postgres (docker compose --profile core up)", "airflow: needs the running Airflow (make airflow-up)", "fhir: needs the running HAPI FHIR server (make fhir-up)", "golden: needs the scratch golden database (make test-golden)", "adt: needs RabbitMQ and the MLLP listener (make adt-up)"]
+markers = ["integration: needs the running Postgres (docker compose --profile core up)", "airflow: needs the running Airflow (make airflow-up)", "fhir: needs the running HAPI FHIR server (make fhir-up)", "golden: needs the scratch golden database (make test-golden)", "adt: needs RabbitMQ and the MLLP listener (make adt-up)", "metabase: needs the running Metabase (make metabase-up)"]
 
 [dependency-groups]
 dev = [

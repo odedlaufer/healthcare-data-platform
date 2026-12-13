@@ -462,6 +462,59 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  metabase-db-init:
+    # Metabase's application database and the census dashboard's login (init_metabase_db.sh).
+    profiles: [metabase]
+    image: hdp/postgres:16.16-pgaudit
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/opt/hdp/init_metabase_db.sh"]
+    secrets:
+      - postgres_password
+      - metabase_db_password
+      - census_dashboard_password
+    volumes:
+      - ./governance/postgres:/opt/hdp:ro
+    restart: "no"
+
+  metabase:
+    # Dashboards (FR-ADT5, FR-AN6). Its own settings live in the metabase database; the key that
+    # encrypts the connection passwords it stores is read from a Docker secret at start, into
+    # the process only, never a Compose environment value.
+    profiles: [metabase]
+    image: metabase/metabase:v0.65.8
+    entrypoint:
+      - sh
+      - -c
+      - export MB_ENCRYPTION_SECRET_KEY="$$(cat /run/secrets/metabase_encryption_key)" && exec /app/run_metabase.sh
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: postgres
+      MB_DB_PORT: "5432"
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: metabase
+      MB_DB_PASS_FILE: /run/secrets/metabase_db_password
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_CHECK_FOR_UPDATES: "false"
+      JAVA_OPTS: -Xmx1g
+    secrets:
+      - metabase_db_password
+      - metabase_encryption_key
+    ports:
+      - "127.0.0.1:43000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 1536m
+    restart: unless-stopped
+
 secrets:
   # Values come from .env (git-ignored, mode 600), created by `make secrets`. Each is mounted
   # into the services that need it as a file under /run/secrets, never as an environment value.
@@ -489,6 +542,12 @@ secrets:
     environment: OHDSI_JOB_TOKEN
   rabbitmq_password:
     environment: RABBITMQ_PASSWORD
+  metabase_db_password:
+    environment: METABASE_DB_PASSWORD
+  metabase_encryption_key:
+    environment: METABASE_ENCRYPTION_KEY
+  census_dashboard_password:
+    environment: CENSUS_DASHBOARD_PASSWORD
 
 volumes:
   pgdata:
