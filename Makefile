@@ -43,7 +43,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -170,12 +170,18 @@ cdm-achilles: up ## Achilles characterisation of the CDM into results and data/o
 adt-generate: up ## ADT feed from Hospital A's inpatient and emergency encounters, with its truth census (FR-ADT1)
 	uv run python -m adt.generate --days $(ADT_DAYS) --seed $(ADT_SEED)
 
-adt-up: up ## Start RabbitMQ and the MLLP listener (FR-ADT2, ADR-004)
+adt-up: up ## Start RabbitMQ, the MLLP listener and the census consumer (FR-ADT2 to ADT4, ADR-004)
 	$(COMPOSE) build adt-listener
-	$(COMPOSE) up -d --wait rabbitmq adt-listener
+	$(COMPOSE) up -d --wait rabbitmq adt-listener census-consumer
 
 adt-replay: ## Replay the ADT feed into the MLLP listener (ADT_SPEED simulated seconds per second; needs: make adt-up)
 	uv run python -m adt.replay --speed $(ADT_SPEED) $(if $(ADT_REPLAY_LIMIT),--limit $(ADT_REPLAY_LIMIT))
+
+adt-reset: ## Empty the live census and the ADT queues, for a fresh replay (needs: make adt-up)
+	uv run python -m adt.reset
+
+adt-score: ## Score the live census against the truth: DQ-13, DQ-14 and latency p95 < 5 s (after a replay)
+	uv run python -m adt.score
 
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down

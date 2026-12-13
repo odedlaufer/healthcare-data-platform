@@ -431,6 +431,37 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  census-consumer:
+    # Census consumer (FR-ADT3, FR-ADT4): one at a time takes adt.events (ADR-004); it needs
+    # the deid key to give each visit its person_key.
+    profiles: [adt]
+    build:
+      context: airflow
+    image: hdp/airflow:3.4.0-python3.12-hdp
+    user: "${AIRFLOW_UID:-50000}:0"
+    entrypoint: ["/opt/hdp-venv/bin/python", "-m", "adt.census"]
+    working_dir: /opt/hdp
+    environment:
+      HDP_PG_HOST: postgres
+      HDP_PG_PORT: "5432"
+      HDP_AMQP_HOST: rabbitmq
+      HDP_AMQP_PORT: "5672"
+    secrets:
+      - postgres_password
+      - rabbitmq_password
+      - deid_hmac_key
+    volumes:
+      - ./adt:/opt/hdp/adt:ro
+      - ./deid:/opt/hdp/deid:ro
+      - ./hdp_env:/opt/hdp/hdp_env:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
 secrets:
   # Values come from .env (git-ignored, mode 600), created by `make secrets`. Each is mounted
   # into the services that need it as a file under /run/secrets, never as an environment value.
