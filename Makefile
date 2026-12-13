@@ -183,7 +183,7 @@ adt-reset: ## Empty the live census and the ADT queues, for a fresh replay (need
 audit-load: ## Load the Postgres audit log into audit.events and raise alerts now (GOV-5, GOV-6; daily in the audit_load DAG)
 	uv run python -m audit.load
 
-metabase-up: up ## Start Metabase and create the census dashboard (FR-ADT5); admin login admin@hdp.local, METABASE_ADMIN_PASSWORD in .env
+metabase-up: up ## Start Metabase and create its dashboards (FR-ADT5, FR-AN6); admin login admin@hdp.local, METABASE_ADMIN_PASSWORD in .env
 	$(COMPOSE) run --rm metabase-db-init
 	$(COMPOSE) up -d --wait metabase
 	uv run python -m metabase.provision

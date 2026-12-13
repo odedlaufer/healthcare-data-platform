@@ -42,6 +42,9 @@ SCHEMA_USAGE: dict[str, set[str]] = {
     # The researcher enters marts for its small-cell-suppressed views only (FR-AN5).
     "researcher": {"vocab", "marts"},
     "census_viewer": {"census"},
+    # The data-quality and governance dashboards' roles (FR-AN6, migration 029).
+    "quality_viewer": {"ops"},
+    "audit_viewer": {"audit"},
 }
 
 # Privileges each role gets on new engineer-owned tables (section 7.1, GOV-4).
@@ -55,6 +58,8 @@ TABLE_PRIVILEGES: dict[str, dict[str, frozenset[str]]] = {
     "analyst": dict.fromkeys(("deid", "cdm", "vocab", "results", "marts"), READ),
     "researcher": {"vocab": READ},
     "census_viewer": {},
+    "quality_viewer": {},
+    "audit_viewer": {},
     "pgaudit_auditor": dict.fromkeys(("raw_phi", "mpi"), READ_WRITE),
 }
 

@@ -53,6 +53,9 @@ metabase_db_password() { hex 32; }
 metabase_encryption_key() { hex 32; }
 metabase_admin_password() { hex 16; }
 census_dashboard_password() { hex 32; }
+research_dashboard_password() { hex 32; }
+quality_dashboard_password() { hex 32; }
+governance_dashboard_password() { hex 32; }
 
 ensure POSTGRES_PASSWORD postgres_password
 ensure S3_ACCESS_KEY s3_access_key
@@ -70,3 +73,6 @@ ensure METABASE_DB_PASSWORD metabase_db_password
 ensure METABASE_ENCRYPTION_KEY metabase_encryption_key
 ensure METABASE_ADMIN_PASSWORD metabase_admin_password
 ensure CENSUS_DASHBOARD_PASSWORD census_dashboard_password
+ensure RESEARCH_DASHBOARD_PASSWORD research_dashboard_password
+ensure QUALITY_DASHBOARD_PASSWORD quality_dashboard_password
+ensure GOVERNANCE_DASHBOARD_PASSWORD governance_dashboard_password

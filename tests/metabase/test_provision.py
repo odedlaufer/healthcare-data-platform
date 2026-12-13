@@ -1,13 +1,17 @@
-"""Metabase provisioning (FR-ADT5): first start creates the admin; every run finds what
-exists by name, so running it again changes nothing but the questions' SQL."""
+"""Metabase provisioning (FR-ADT5, FR-AN6): first start creates the admin; every data source
+logs in as its own narrow role; every run finds what exists by name, so running it again
+creates nothing; each dashboard's questions read only what its role may read."""
 
 import json
 import re
 from typing import Any
 
 import httpx
+import pytest
 
 from metabase import provision
+
+PASSWORDS = {source.password_secret: f"{source.user}-pw" for source in provision.SOURCES}
 
 
 class FakeMetabase:
@@ -21,7 +25,7 @@ class FakeMetabase:
             "dashboard": [],
         }
         self.calls: list[tuple[str, str]] = []
-        self.dashcards: list[dict[str, Any]] = []
+        self.dashcards: dict[int, list[dict[str, Any]]] = {}
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
@@ -46,27 +50,30 @@ class FakeMetabase:
         if method == "PUT":
             item = next(i for i in items if i["id"] == int(ident))
             item.update({k: v for k, v in body.items() if k != "dashcards"})
-            self.dashcards = body.get("dashcards", self.dashcards)
+            if "dashcards" in body:
+                self.dashcards[int(ident)] = body["dashcards"]
             return httpx.Response(200, json=item)
         return httpx.Response(404)
 
 
 def _run(fake: FakeMetabase) -> dict[str, Any]:
     client = httpx.Client(base_url="http://metabase", transport=httpx.MockTransport(fake.handle))
-    return provision.provision(client, "admin-pw", "census-pw")
+    return provision.provision(client, "admin-pw", PASSWORDS)
 
 
-def test_first_start_creates_the_admin_source_questions_and_dashboard() -> None:
+def test_first_start_creates_the_admin_sources_questions_and_dashboards() -> None:
     fake = FakeMetabase()
     result = _run(fake)
     assert ("POST", "/api/setup") in fake.calls
-    source = fake.objects["database"][0]
-    assert source["details"]["user"] == "census_dashboard"
-    assert source["details"]["password"] == "census-pw"  # noqa: S105 - the test value
-    assert source["details"]["schema-filters-patterns"] == "census"
-    assert [c["name"] for c in fake.objects["card"]] == [q.name for q in provision.QUESTIONS]
-    assert [d["card_id"] for d in fake.dashcards] == result["questions"]
-    assert result["dashboard"].endswith("/dashboard/1")
+    sources = {d["name"]: d["details"] for d in fake.objects["database"]}
+    for source in provision.SOURCES:
+        assert sources[source.name]["user"] == source.user
+        assert sources[source.name]["password"] == f"{source.user}-pw"
+        assert sources[source.name]["schema-filters-patterns"] == source.schema
+    assert set(result["dashboards"]) == {board.name for board in provision.BOARDS}
+    questions = sum(len(board.questions) for board in provision.BOARDS)
+    assert len(fake.objects["card"]) == questions
+    assert sum(len(cards) for cards in fake.dashcards.values()) == questions
 
 
 def test_running_again_creates_nothing_new() -> None:
@@ -76,10 +83,38 @@ def test_running_again_creates_nothing_new() -> None:
     _run(fake)
     assert ("POST", "/api/setup") not in fake.calls
     assert not [call for call in fake.calls if call[0] == "POST" and call[1] != "/api/session"]
-    assert len(fake.objects["card"]) == len(provision.QUESTIONS)
 
 
-def test_every_question_reads_only_the_census_count_views() -> None:
-    for question in provision.QUESTIONS:
-        tables = set(re.findall(r"\b[a-z_]+\.[a-z_]+\b", question.sql))
-        assert tables <= {"census.census_by_unit", "census.census_by_hour"}, question.name
+def test_question_names_are_unique() -> None:
+    names = [q.name for board in provision.BOARDS for q in board.questions]
+    assert len(names) == len(set(names))
+
+
+ALLOWED = {
+    "census": {"census.census_by_unit", "census.census_by_hour"},
+    "marts": {
+        "marts.researcher_readmissions_by_month",
+        "marts.researcher_length_of_stay",
+        "marts.researcher_diabetes_hba1c",
+        "marts.researcher_ed_visits_by_month",
+    },
+    "ops": {
+        "ops.dqd_run",
+        "ops.mapping_rate",
+        "ops.match_score",
+        "ops.phi_scan",
+        "ops.census_check",
+    },
+    "audit": {"audit.identified_access_by_day", "audit.alerts_by_day"},
+}
+
+
+@pytest.mark.parametrize("board", provision.BOARDS, ids=lambda b: b.name)
+def test_each_dashboard_reads_only_what_its_role_may(board: provision.Board) -> None:
+    for question in board.questions:
+        tables = set(
+            re.findall(
+                r"\b(?:census|marts|ops|audit|cdm|deid|raw_phi|mpi)\.[a-z0-9_]+", question.sql
+            )
+        )
+        assert tables <= ALLOWED[board.source.schema], question.name
