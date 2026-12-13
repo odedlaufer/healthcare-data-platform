@@ -5,7 +5,7 @@
 | [ADR-001](ADR-001-stack.md) | Technology stack | Accepted |
 | [ADR-002](ADR-002-zone-and-role-model.md) | Zone and role model | Accepted |
 | [ADR-003](ADR-003-ohdsi-r-container.md) | OHDSI R tools in an isolated, pinned container | Accepted |
-| ADR-004 | ADT transport choice | Planned (Phase 5) |
+| [ADR-004](ADR-004-adt-transport.md) | The ADT feed travels on a RabbitMQ quorum queue | Accepted |
 | ADR-005 | Only free vocabularies; unmapped codes reported, never forced | Accepted (PRD 10.3) |
 | [ADR-006](ADR-006-object-storage-seaweedfs.md) | SeaweedFS instead of MinIO | Accepted |
 | [ADR-007](ADR-007-laptop-scale.md) | Laptop scale: 2,000-patient default population | Accepted |
