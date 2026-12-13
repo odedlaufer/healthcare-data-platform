@@ -20,6 +20,7 @@
     [262, "Emergency Room and Inpatient Visit", "Visit", "Visit", "Visit", "S", "ERIP"],
     [32037, "Intensive Care", "Visit", "Visit", "Visit", "S", "OMOP4822460"],
     [32817, "EHR", "Type Concept", "Type Concept", "Type Concept", "S", "OMOP4976890"],
+    [201820, "Diabetes mellitus", "Condition", "SNOMED", "Clinical Finding", "S", "73211009"],
     [201826, "Type 2 diabetes mellitus", "Condition", "SNOMED", "Clinical Finding", "S", "44054006"],
     [316866, "Hypertensive disorder", "Condition", "SNOMED", "Clinical Finding", "S", "38341003"],
     [2000000102, "Golden: hyperglycaemia", "Condition", "SNOMED", "Clinical Finding", "S", "GOLDEN-102"],
@@ -44,6 +45,8 @@
     [2000000301, 2000000301, "Maps to"]
   ],
   "concept_ancestor": [
+    [201820, 201820, 0, 0],
+    [201820, 201826, 1, 1],
     [1503297, 1503297, 0, 0],
     [1503297, 2000000201, 1, 1],
     [2000000201, 2000000201, 0, 0]

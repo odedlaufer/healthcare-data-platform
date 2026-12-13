@@ -18,6 +18,10 @@ flags:
 vars:
   # Sources DQ-11 blocks publishing on (ADR-010). MIMIC is measured and reported, not gated.
   dq11_gated_sources: [hospital_a]
+  # FR-AN5: researcher views suppress counts below this (1 to 10).
+  small_cell_below: 11
+  # FR-AN3: an HbA1c below this percentage is in control (ADR-013).
+  hba1c_control_below: 7.0
 
 models:
   hdp_omop:
@@ -41,9 +45,26 @@ models:
       +schema: ops
       +materialized: table
 
+    # Analytics marts (FR-AN1 to AN4): analyst reads them (the schema's default privileges).
+    marts:
+      +schema: marts
+      +materialized: table
+      # Researcher views (FR-AN5): aggregates only, small cells suppressed; the only marts
+      # objects the researcher role can read.
+      researcher:
+        +materialized: view
+        +grants:
+          select: [researcher]
+
 seeds:
   hdp_omop:
     +schema: omop_stage
+    condition_groups:
+      +column_types:
+        condition_group: text
+        priority: integer
+        ancestor_concept_id: integer
+        snomed_code: text
     # OHDSI's MIMIC-IV mappings of MIMIC's local codes, vendored unchanged (Apache-2.0,
     # github.com/OHDSI/MIMIC custom_mapping_csv at d209ed3; see docs/data-sources.md).
     ohdsi_mimic:
