@@ -162,7 +162,11 @@ def test_no_direct_identifier_columns_reach_deid(
 @pytest.mark.parametrize(
     ("role", "table", "allowed"),
     [
-        ("analyst", "deid.person", True),
+        # GOV-3: the analyst reads the person through the masking view only (ADR-015).
+        ("analyst", "deid.person", False),
+        ("analyst", "deid.person_masked", True),
+        ("analyst", "deid.document_reference", False),
+        ("analyst", "deid.document_reference_masked", True),
         ("analyst", "deid.observation", True),
         ("analyst", "deid.person_map", False),
         ("steward", "deid.person_map", True),

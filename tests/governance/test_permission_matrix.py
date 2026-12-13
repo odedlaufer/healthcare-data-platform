@@ -35,9 +35,10 @@ READ_WRITE = frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"})
 
 # Which schemas each role can enter (section 7.1).
 SCHEMA_USAGE: dict[str, set[str]] = {
-    # The steward also reads the audit trail (GOV-5).
-    "steward": {"raw_phi", "mpi", "deid", "census", "audit"},
-    "analyst": {"deid", "cdm", "vocab", "results", "marts"},
+    # The steward also reads the audit trail (GOV-5). The steward and the analyst enter ops
+    # only to call ops.visible_sources, which the row policies use (GOV-2); no ops table.
+    "steward": {"raw_phi", "mpi", "deid", "census", "audit", "ops"},
+    "analyst": {"deid", "cdm", "vocab", "results", "marts", "ops"},
     # The researcher enters marts for its small-cell-suppressed views only (FR-AN5).
     "researcher": {"vocab", "marts"},
     "census_viewer": {"census"},
@@ -202,3 +203,21 @@ def test_omop_cdm_read_access(conn: Conn, role: str, table: str, allowed: bool) 
 def test_only_engineer_can_create_temporary_tables(conn: Conn, role: str, allowed: bool) -> None:
     query = "SELECT has_database_privilege(%s, current_database(), 'TEMPORARY')"
     assert _scalar(conn, query, (role,)) is allowed
+
+
+@pytest.mark.parametrize("role", ["analyst", "steward"])
+def test_ops_tables_stay_closed_to_readers(conn: Conn, role: str) -> None:
+    readable = conn.execute(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE n.nspname = 'ops' AND c.relkind IN ('r', 'v', 'm', 'p')"
+        " AND has_table_privilege(%s, c.oid, 'SELECT')",
+        (role,),
+    ).fetchall()
+    assert readable == []
+
+
+def test_analysts_read_the_de_identified_person_and_notes_only_masked(conn: Conn) -> None:
+    for table in ("deid.person", "deid.document_reference"):
+        assert not _scalar(conn, "SELECT has_table_privilege('analyst', %s, 'SELECT')", (table,))
+    for view in ("deid.person_masked", "deid.document_reference_masked"):
+        assert _scalar(conn, "SELECT has_table_privilege('analyst', %s, 'SELECT')", (view,))
