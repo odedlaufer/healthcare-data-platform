@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 PACKAGES := sources ingest mpi deid adt hdp_env
-COMPOSE := docker compose --profile core --profile airflow --profile fhir
+COMPOSE := docker compose --profile core --profile airflow --profile fhir --profile adt
 VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
 # Laptop scale (ADR-007); the PRD full scale is SYNTHEA_POPULATION=10000.
 SYNTHEA_POPULATION ?= 2000
@@ -32,6 +32,9 @@ FHIR_VALIDATE_RATE ?= 0.05
 FHIR_VALIDATE_RUN ?=
 ADT_DAYS ?= 365
 ADT_SEED ?= 20261213
+# Simulated seconds per real second: a simulated day every 10 s.
+ADT_SPEED ?= 8640
+ADT_REPLAY_LIMIT ?=
 # SHA-256 of the release's SHA256SUMS.txt, pinned when the release was adopted.
 MIMIC_SUMS_SHA256 ?= 582688e274af7523f4db1cdebcd88395628a0256084bc0cc20b14884a418b69c
 # As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
@@ -40,7 +43,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -167,6 +170,13 @@ cdm-achilles: up ## Achilles characterisation of the CDM into results and data/o
 adt-generate: up ## ADT feed from Hospital A's inpatient and emergency encounters, with its truth census (FR-ADT1)
 	uv run python -m adt.generate --days $(ADT_DAYS) --seed $(ADT_SEED)
 
+adt-up: up ## Start RabbitMQ and the MLLP listener (FR-ADT2, ADR-004)
+	$(COMPOSE) build adt-listener
+	$(COMPOSE) up -d --wait rabbitmq adt-listener
+
+adt-replay: ## Replay the ADT feed into the MLLP listener (ADT_SPEED simulated seconds per second; needs: make adt-up)
+	uv run python -m adt.replay --speed $(ADT_SPEED) $(if $(ADT_REPLAY_LIMIT),--limit $(ADT_REPLAY_LIMIT))
+
 down: ## Stop every service (data volumes are kept)
 	$(COMPOSE) down
 
@@ -197,7 +207,7 @@ typecheck-ty: ## Type-check with ty (informational, alongside mypy until it matc
 	uv run ty check
 
 test: ## Run unit tests with coverage (fails under 80%)
-	uv run pytest -m "not integration and not airflow and not fhir and not golden" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
+	uv run pytest -m "not integration and not airflow and not fhir and not golden and not adt" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
 
 test-integration: ## Run integration tests (needs: make up)
 	uv run pytest -m integration
@@ -212,5 +222,8 @@ test-airflow: ## Run Airflow tests (needs: make airflow-up)
 
 test-fhir: ## Run HAPI FHIR tests (needs: make fhir-up)
 	uv run pytest -m fhir
+
+test-adt: ## Run the live ADT intake tests (needs: make adt-up)
+	uv run pytest -m adt
 
 check: lint typecheck test ## Run all checks (same as CI)

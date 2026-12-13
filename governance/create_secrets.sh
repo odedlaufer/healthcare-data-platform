@@ -48,6 +48,7 @@ airflow_admin_password() { legacy_admin_password || hex 16; }
 hapi_db_password() { legacy hapi_db_password || hex 32; }
 deid_hmac_key() { hex 32; }
 ohdsi_job_token() { hex 32; }
+rabbitmq_password() { hex 24; }
 
 ensure POSTGRES_PASSWORD postgres_password
 ensure S3_ACCESS_KEY s3_access_key
@@ -60,3 +61,4 @@ ensure AIRFLOW_ADMIN_PASSWORD airflow_admin_password
 ensure HAPI_DB_PASSWORD hapi_db_password
 ensure DEID_HMAC_KEY deid_hmac_key
 ensure OHDSI_JOB_TOKEN ohdsi_job_token
+ensure RABBITMQ_PASSWORD rabbitmq_password

@@ -223,6 +223,15 @@ def acknowledgement(
     return SEGMENT_END.join(FIELD.join(segment) for segment in (msh, msa)) + SEGMENT_END
 
 
+def parse_ack(text: str) -> tuple[str, str, str]:
+    """An acknowledgement's MSA-1 code, MSA-2 control id and MSA-3 text."""
+    lines = [line for line in text.replace("\n", SEGMENT_END).split(SEGMENT_END) if line]
+    msa = next((line.split(FIELD) for line in lines if line.startswith("MSA" + FIELD)), None)
+    if msa is None or len(msa) < 3:
+        raise HL7Error("no MSA segment in the acknowledgement")
+    return msa[1], unescape(msa[2]), unescape(msa[3]) if len(msa) > 3 else ""
+
+
 def frame(message: str) -> bytes:
     return START_BLOCK + message.encode() + END_BLOCK
 
