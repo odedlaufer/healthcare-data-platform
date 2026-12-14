@@ -33,6 +33,14 @@ already runs Postgres, Airflow, HAPI FHIR and Metabase (PRD risk: RAM).
   created for this platform (`make secrets`), not the pair OpenMetadata ships with, which is
   public. Workflows write as the ingestion bot; the admin logs in only to read its token,
   which stays in the ingestion process.
+- **Lineage** (GOV-7): dbt's lineage, from the de-identified zone through the CDM to the
+  marts, comes from the last build's manifest (`catalog.ingest dbt`). The steps before dbt are
+  Python, so `catalog.lineage` declares them: each FHIR resource type is an API endpoint
+  (`hdp_fhir.fhir_r4.<Type>`), each DAG a pipeline read from Airflow's API with its tasks, and
+  each step an edge naming its DAG and task. The edges are a list in code, next to the steps
+  they describe, and a unit test checks that every resource type reaches the de-identified
+  zone. OpenMetadata's own Airflow connector was not used: it reads Airflow's metadata
+  database, whose schema follows the Airflow version, and the API is the stable contract.
 - **Room**: `make catalog-up` stops HAPI FHIR and Metabase. Postgres and Airflow stay up.
 
 ## Consequences
