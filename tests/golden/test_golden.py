@@ -28,6 +28,7 @@ from deid.keys import Keys
 from hdp_env import dbt_runner, warehouse_dsn
 from ingest.flatten import SPECS, flatten_lines
 from ingest.raw_load import copy_frame
+from ohdsi.vocab.fixture import load_fixture
 
 pytestmark = pytest.mark.golden
 
@@ -70,29 +71,7 @@ class Golden:
 
 
 def load_vocabulary(conn: Conn) -> None:
-    vocabulary = json.loads((HERE / "vocabulary.json").read_text())
-    with conn.cursor() as cur:
-        cur.executemany(
-            "INSERT INTO vocab.vocabulary (vocabulary_id, vocabulary_name, vocabulary_reference,"
-            " vocabulary_version, vocabulary_concept_id) VALUES (%s, %s, %s, %s, %s)",
-            vocabulary["vocabulary"],
-        )
-        cur.executemany(
-            "INSERT INTO vocab.concept (concept_id, concept_name, domain_id, vocabulary_id,"
-            " concept_class_id, standard_concept, concept_code, valid_start_date,"
-            " valid_end_date) VALUES (%s, %s, %s, %s, %s, %s, %s, '1970-01-01', '2099-12-31')",
-            vocabulary["concept"],
-        )
-        cur.executemany(
-            "INSERT INTO vocab.concept_relationship (concept_id_1, concept_id_2, relationship_id,"
-            " valid_start_date, valid_end_date) VALUES (%s, %s, %s, '1970-01-01', '2099-12-31')",
-            vocabulary["concept_relationship"],
-        )
-        cur.executemany(
-            "INSERT INTO vocab.concept_ancestor (ancestor_concept_id, descendant_concept_id,"
-            " min_levels_of_separation, max_levels_of_separation) VALUES (%s, %s, %s, %s)",
-            vocabulary["concept_ancestor"],
-        )
+    load_fixture(conn, HERE / "vocabulary.json")
 
 
 def load_fhir(conn: Conn) -> list[str]:

@@ -255,7 +255,7 @@ typecheck-ty: ## Type-check with ty (informational, alongside mypy until it matc
 	uv run ty check
 
 test: ## Run unit tests with coverage (fails under 80%)
-	uv run pytest -m "not integration and not airflow and not fhir and not golden and not adt and not metabase and not catalog" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
+	uv run pytest -m "not integration and not airflow and not fhir and not golden and not adt and not metabase and not catalog and not pipeline" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
 
 test-integration: ## Run integration tests (needs: make up)
 	uv run pytest -m integration
@@ -279,5 +279,17 @@ test-metabase: ## Run the live dashboard tests (needs: make metabase-up)
 
 test-catalog: ## Run the live catalog tests (needs: make catalog-up catalog-sync)
 	uv run pytest -m catalog
+
+ci-pipeline: ## CI only (PRD 8.4, pipeline.yml): 200 Synthea patients through ingest, MPI, de-id, dbt and the leak scan, then the accounting and leakage assertions
+	@test "$$CI" = true || (echo "ci-pipeline loads 200 new patients into HAPI and the warehouse: CI only" && exit 1)
+	$(MAKE) hospital-a SYNTHEA_POPULATION=200
+	$(MAKE) clinic-b SYNTHEA_POPULATION=200
+	$(MAKE) fhir-export fhir-flatten clinic-b-land clinic-b-load
+	$(MAKE) mpi-standardise mpi-match mpi-score
+	uv run python -m ohdsi.vocab.fixture tests/golden/vocabulary.json tests/pipeline/vocabulary.json
+	$(MAKE) deid-build deid-notes
+	uv run python -m deid.scan --gate --schemas deid
+	$(MAKE) cdm-build deid-scan
+	uv run pytest -m pipeline
 
 check: lint typecheck test ## Run all checks (same as CI)
