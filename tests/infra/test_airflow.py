@@ -32,6 +32,7 @@ OMOP_CHAIN = (
     "mpi_score",
     "deid_build",
     "deid_notes",
+    "phi_scan_deid",
     "cdm_build",
     "phi_scan",
     "dq11_gate",
