@@ -1,0 +1,63 @@
+<svg viewBox="0 0 1100 340" role="img" aria-labelledby="path-title path-desc"
+     xmlns="http://www.w3.org/2000/svg" font-family="Public Sans, system-ui, sans-serif">
+  <title id="path-title">How data moves through the platform</title>
+  <desc id="path-desc">Three sources land in object storage, are flattened into the raw zone and
+  linked by the patient index, all identified. De-identification crosses into pseudonymous
+  zones: the de-identified zone, the OMOP CDM, then marts and dashboards. Audit, access
+  control, lineage and quality gates run across every zone.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7"
+            orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5e6878"/></marker>
+  </defs>
+  <rect x="0" y="0" width="628" height="250" fill="#f7ecec" rx="4"/>
+  <rect x="652" y="0" width="448" height="250" fill="#e8f3f1" rx="4"/>
+  <text x="16" y="30" font-size="14" font-weight="600" fill="#a23b3b">Identified: the steward alone reads these</text>
+  <text x="668" y="30" font-size="14" font-weight="600" fill="#1f7a6b">De-identified: analysts and researchers</text>
+  <line x1="640" y1="8" x2="640" y2="242" stroke="#14213d" stroke-width="2" stroke-dasharray="6 6"/>
+  <circle class="record" r="7" cx="0" cy="0" fill="#a23b3b" opacity="0">
+    <animateMotion path="M150,138 L1078,138" begin="0.6s" dur="6s" fill="freeze"/>
+    <animate attributeName="opacity" values="0;1;1" keyTimes="0;0.05;1" begin="0.6s" dur="6s"
+             fill="freeze"/>
+    <animate attributeName="fill" values="#a23b3b;#a23b3b;#1f7a6b;#1f7a6b"
+             keyTimes="0;0.52;0.55;1" begin="0.6s" dur="6s" fill="freeze"/>
+  </circle>
+  <g font-size="14" fill="#14213d">
+    <g>
+      <rect x="16" y="62" width="128" height="40" rx="3" fill="#fff" stroke="#a23b3b"/>
+      <text x="80" y="87" text-anchor="middle">Hospital A, FHIR</text>
+      <rect x="16" y="118" width="128" height="40" rx="3" fill="#fff" stroke="#a23b3b"/>
+      <text x="80" y="143" text-anchor="middle">Clinic B, CSV</text>
+      <rect x="16" y="174" width="128" height="40" rx="3" fill="#fff" stroke="#a23b3b"/>
+      <text x="80" y="199" text-anchor="middle">MIMIC-IV demo</text>
+    </g>
+    <rect x="180" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b"/>
+    <text x="242" y="134" text-anchor="middle">Landing zone</text>
+    <text x="242" y="153" text-anchor="middle" font-size="12" fill="#5e6878">exports as sent</text>
+    <rect x="336" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b"/>
+    <text x="398" y="134" text-anchor="middle">Raw zone</text>
+    <text x="398" y="153" text-anchor="middle" font-size="12" fill="#5e6878">typed, accounted</text>
+    <rect x="492" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b"/>
+    <text x="554" y="134" text-anchor="middle">Patient index</text>
+    <text x="554" y="153" text-anchor="middle" font-size="12" fill="#5e6878">one person, linked</text>
+    <rect x="668" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#1f7a6b"/>
+    <text x="730" y="134" text-anchor="middle">De-identified</text>
+    <text x="730" y="153" text-anchor="middle" font-size="12" fill="#5e6878">pseudonymous</text>
+    <rect x="820" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#1f7a6b"/>
+    <text x="882" y="134" text-anchor="middle">OMOP CDM 5.4</text>
+    <text x="882" y="153" text-anchor="middle" font-size="12" fill="#5e6878">dbt, vocabularies</text>
+    <rect x="972" y="110" width="112" height="56" rx="3" fill="#fff" stroke="#1f7a6b"/>
+    <text x="1028" y="134" text-anchor="middle">Marts</text>
+    <text x="1028" y="153" text-anchor="middle" font-size="12" fill="#5e6878">dashboards</text>
+  </g>
+  <g stroke="#5e6878" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+    <path d="M144,82 C164,82 160,128 178,130"/>
+    <path d="M144,138 L178,138"/>
+    <path d="M144,194 C164,194 160,148 178,146"/>
+    <path d="M304,138 L334,138"/><path d="M460,138 L490,138"/>
+    <path d="M616,138 L666,138"/><path d="M792,138 L818,138"/><path d="M944,138 L970,138"/>
+  </g>
+  <text x="628" y="232" text-anchor="end" font-size="12" fill="#14213d">a leak scan gates every crossing</text>
+  <rect x="0" y="270" width="1100" height="56" rx="4" fill="#f5f7fa"/>
+  <text x="550" y="296" text-anchor="middle" font-size="14" font-weight="600" fill="#14213d">Across every zone</text>
+  <text x="550" y="315" text-anchor="middle" font-size="13" fill="#5e6878">audit log and alerts, row-level security and masking, lineage in the catalog, quality gates from matching to small-cell suppression</text>
+</svg>
