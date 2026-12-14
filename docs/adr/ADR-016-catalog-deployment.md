@@ -55,6 +55,12 @@ already runs Postgres, Airflow, HAPI FHIR and Metabase (PRD risk: RAM).
   the glossary follows the models. Each term is attached to the tables it describes. The
   glossary has no reviewers: OpenMetadata would hold every term as a draft until approved,
   and a draft term cannot be attached to a table.
+- **Quality results** (GOV-10): dbt's tests and their results come with the dbt workflow,
+  from the build's run results (`make cdm-gate` now writes to target/dq11, so it no longer
+  replaces them). DQD's checks run in R (ADR-003), outside OpenMetadata, so `catalog.quality`
+  records each CDM table's share as one test case, `ohdsi_dqd`, counted as the DQ-12 gate
+  counts; a table with a failed check shows Failed even when the gate, on the overall pass
+  rate, passes.
 - **Room**: `make catalog-up` stops HAPI FHIR and Metabase. Postgres and Airflow stay up.
 
 ## Consequences
