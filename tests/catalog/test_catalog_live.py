@@ -133,3 +133,24 @@ def test_every_column_has_exactly_one_pii_tag(client: httpx.Client) -> None:
     for table in ("raw_phi.fhir_encounter", "cdm.person", "marts.readmissions_30d", "ops.dqd_run"):
         for column, tags in _column_tags(client, table).items():
             assert len({t for t in tags if t.startswith("PII.")}) == 1, (table, column)
+
+
+def test_the_glossary_defines_the_measures_with_owners(client: httpx.Client) -> None:
+    """GOV-9: OMOP tables, concept sets, readmission and HbA1c definitions, with owners."""
+    for fqn, owner in (
+        ("hdp_clinical.measures.readmission_30d", "clinical_analytics"),
+        ("hdp_clinical.measures.hba1c_control", "clinical_analytics"),
+        ("hdp_clinical.concept_sets.hba1c_test", "data_stewards"),
+        ("hdp_clinical.omop_cdm.person", "data_engineering"),
+    ):
+        term = _get(client, f"/api/v1/glossaryTerms/name/{fqn}", fields="owners")
+        assert [o["name"] for o in term["owners"]] == [owner], fqn
+        assert term["description"]
+
+
+def test_tables_carry_their_glossary_terms(client: httpx.Client) -> None:
+    mart = _get(client, f"/api/v1/tables/name/{DATABASE}.marts.readmissions_30d", fields="tags")
+    terms = {t["tagFQN"] for t in mart["tags"] if t["source"] == "Glossary"}
+    assert "hdp_clinical.measures.readmission_30d" in terms
+    person = _get(client, f"/api/v1/tables/name/{DATABASE}.cdm.person", fields="tags")
+    assert "hdp_clinical.omop_cdm.person" in {t["tagFQN"] for t in person["tags"]}
