@@ -43,7 +43,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate vocab-refresh vocab-rollback ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up catalog-up catalog-sync audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase test-catalog check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate vocab-refresh vocab-rollback ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up catalog-up catalog-sync chaos audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase test-catalog check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -180,6 +180,9 @@ adt-replay: ## Replay the ADT feed into the MLLP listener (ADT_SPEED simulated s
 adt-reset: ## Empty the live census and the ADT queues, for a fresh replay (needs: make adt-up)
 	uv run python -m adt.reset
 
+chaos: up ## Fault injection CH-1 to CH-5 into docs/fault-injection.md (CH="ch2 ch5" to run some; CH-1 needs fhir-up, CH-3 adt-up)
+	uv run python -m chaos.run $(or $(CH),all)
+
 audit-load: ## Load the Postgres audit log into audit.events and raise alerts now (GOV-5, GOV-6; daily in the audit_load DAG)
 	uv run python -m audit.load
 
@@ -246,7 +249,7 @@ format: ## Auto-fix lint issues and format (ruff)
 	uv run ruff format .
 
 typecheck: ## Type-check (mypy strict)
-	uv run mypy $(PACKAGES) tests ohdsi
+	uv run mypy $(PACKAGES) tests ohdsi chaos
 
 typecheck-ty: ## Type-check with ty (informational, alongside mypy until it matches strict mode)
 	uv run ty check

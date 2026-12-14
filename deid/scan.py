@@ -16,8 +16,11 @@ is measurement only; the scan itself never reads the truth.
 DQ-08 passes when there is no finding and no planted value is found; ``--gate`` exits 1
 otherwise. The PRD's Phase 3 gate is that the scan finds 0 of the planted PHI.
 
+The mpi_deid_omop DAG scans deid before it builds the CDM, so a note the scrubber missed stops
+the run before anything is published from it (CH-2), and scans everything again after.
+
 Usage (normally through `make deid-scan`):
-    uv run python -m deid.scan [--gate]
+    uv run python -m deid.scan [--gate] [--schemas deid cdm marts]
 """
 
 import argparse
@@ -149,13 +152,15 @@ def score_planted(
 # The warehouse -----------------------------------------------------------------------------
 
 
-def text_columns(conn: Conn) -> list[tuple[str, str, str]]:
+def text_columns(
+    conn: Conn, schemas: tuple[str, ...] = SCANNED_SCHEMAS
+) -> list[tuple[str, str, str]]:
     rows = conn.execute(
         "SELECT c.table_schema, c.table_name, c.column_name FROM information_schema.columns c"
         " JOIN information_schema.tables t USING (table_schema, table_name)"
         " WHERE c.table_schema = ANY(%s) AND c.data_type = ANY(%s) AND t.table_type = 'BASE TABLE'"
         " ORDER BY 1, 2, c.ordinal_position",
-        (list(SCANNED_SCHEMAS), list(TEXT_TYPES)),
+        (list(schemas), list(TEXT_TYPES)),
     ).fetchall()
     return [(s, t, c) for s, t, c in rows if (s, t) not in EXCLUDED_TABLES]
 
@@ -208,11 +213,13 @@ def read_planted(conn: Conn, keys: Keys) -> PlantedScore:
     return score_planted(planted, notes)
 
 
-def scan(conn: Conn, keys: Keys, run: str) -> dict[str, Any]:
+def scan(
+    conn: Conn, keys: Keys, run: str, schemas: tuple[str, ...] = SCANNED_SCHEMAS
+) -> dict[str, Any]:
     """Scan, score and record inside the caller's transaction. Returns the results."""
     conn.execute("SET LOCAL ROLE engineer")
     ids = read_identifiers(conn)
-    columns = text_columns(conn)
+    columns = text_columns(conn, schemas)
     findings: list[tuple[str, str, str, str, int]] = []
     values = 0
     for schema, table, column in columns:
@@ -266,12 +273,19 @@ def scan(conn: Conn, keys: Keys, run: str) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--gate", action="store_true", help="exit 1 when DQ-08 fails")
+    parser.add_argument(
+        "--schemas",
+        nargs="+",
+        choices=SCANNED_SCHEMAS,
+        default=list(SCANNED_SCHEMAS),
+        help="scan only these (the DAG scans deid before the CDM is built, CH-2)",
+    )
     args = parser.parse_args(argv)
     started = time.monotonic()
     run = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     keys = Keys(load_key())
     with psycopg.connect(warehouse_dsn()) as conn:
-        result = scan(conn, keys, run)
+        result = scan(conn, keys, run, tuple(args.schemas))
     print(
         json.dumps(
             {"run": run, **result, "seconds": round(time.monotonic() - started, 1)}, indent=2

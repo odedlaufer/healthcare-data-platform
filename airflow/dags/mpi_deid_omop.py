@@ -6,8 +6,9 @@ Runs when all three sources have landed (the raw-zone assets fhir_ingest updates
   score the links against the ground truth, failing below DQ-07 (FR-MPI1 to MPI6).
 - De-identification: the deid zone, then the clinical notes with Presidio (FR-DE1 to DE4).
   Four note workers fit the worker's 2 GB (docs/benchmarks.md).
-- dbt build of the CDM with its tests (FR-CDM2, DQ-10), then the PHI leak scan of deid and the
-  CDM just built, failing on any finding (FR-DE5, DQ-08).
+- The PHI leak scan of deid, failing on any finding, so a note the scrubber missed stops the
+  run before the CDM is built from it (FR-DE5, DQ-08, CH-2); then dbt builds the CDM with its
+  tests (FR-CDM2, DQ-10), and the scan runs again over deid, the CDM and the marts.
 - The vocabulary mapping gate (DQ-11). It reports without blocking until the vocabularies
   include SNOMED and ICD10, which Hospital A's conditions need (ADR-010): set DQ11_BLOCKING.
 - DQD and its gate (FR-CDM7, DQ-12), then Achilles (FR-CDM8), run in the R container through
@@ -64,6 +65,7 @@ def mpi_deid_omop() -> None:
         )
         >> platform("deid_build", "deid.build", 30)
         >> platform("deid_notes", f"deid.notes --workers {NOTES_WORKERS}", 60)
+        >> platform("phi_scan_deid", "deid.scan --gate --schemas deid", 20)
         >> platform("cdm_build", "hdp_env.dbt_runner build --full-refresh --exclude tag:dq11", 45)
         >> platform("phi_scan", "deid.scan --gate", 20)
         >> platform(
