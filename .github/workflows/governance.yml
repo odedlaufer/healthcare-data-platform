@@ -3,15 +3,10 @@ name: governance
 # PRD 8.4 and GOV-1: roles and policies applied to a fresh Postgres, every migration rolled
 # back and re-applied, then the permission matrix and row access asserted. Runs when a change
 # touches what decides access.
+# Once per pull request: a squash merge puts the same files on main, so a second run there
+# would repeat the same check.
 on:
   pull_request:
-    paths:
-      - "governance/**"
-      - "tests/governance/**"
-      - "docker-compose.yml"
-      - ".github/workflows/governance.yml"
-  push:
-    branches: [main]
     paths:
       - "governance/**"
       - "tests/governance/**"

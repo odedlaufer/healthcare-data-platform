@@ -4,21 +4,10 @@ name: pipeline
 # index, de-identification, the dbt build and the leak scan, on a fresh stack; then the
 # accounting and leakage assertions (tests/pipeline). Athena's vocabularies cannot be
 # downloaded in CI, so the golden tests' small vocabulary stands in (ohdsi.vocab.fixture).
+# Once per pull request: a squash merge puts the same files on main, so a second run there
+# would repeat the same check.
 on:
   pull_request:
-    paths:
-      - "sources/**"
-      - "ingest/**"
-      - "mpi/**"
-      - "deid/**"
-      - "dbt/**"
-      - "governance/migrations/**"
-      - "docker-compose.yml"
-      - "Makefile"
-      - "tests/pipeline/**"
-      - ".github/workflows/pipeline.yml"
-  push:
-    branches: [main]
     paths:
       - "sources/**"
       - "ingest/**"
