@@ -48,6 +48,13 @@ already runs Postgres, Airflow, HAPI FHIR and Metabase (PRD risk: RAM).
   received (raw_phi, mpi, truth, census) and Quasi elsewhere. The tags are automated
   suggestions; the steward confirms or corrects them in OpenMetadata, and a reviewed tag is
   never changed by a later sync.
+- **Glossary** (GOV-9): one glossary, `hdp_clinical`, in three branches: the OMOP tables
+  (owned by data engineering), the concept sets (data stewards) and the measures behind the
+  marts (clinical analytics, referencing ADR-013). Owners are teams, since the platform's
+  people are roles, not named users. The condition groups are read from the dbt seed, so
+  the glossary follows the models. Each term is attached to the tables it describes. The
+  glossary has no reviewers: OpenMetadata would hold every term as a draft until approved,
+  and a draft term cannot be attached to a table.
 - **Room**: `make catalog-up` stops HAPI FHIR and Metabase. Postgres and Airflow stay up.
 
 ## Consequences
