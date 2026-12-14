@@ -680,6 +680,8 @@ services:
     volumes:
       - ./catalog:/opt/hdp/catalog:ro
       - ./hdp_env:/opt/hdp/hdp_env:ro
+      # The last dbt build's manifest and results, for the dbt workflow.
+      - ./dbt/target:/opt/hdp/dbt/target:ro
     depends_on:
       openmetadata:
         condition: service_healthy

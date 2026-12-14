@@ -9,9 +9,11 @@ Workflows:
 
 - ``postgres``: the warehouse's structure (schemas, tables, views, columns, comments), read
   as catalog_ingest, a member of catalog_reader, which reads the system catalogs and no row.
+- ``dbt``: the dbt project's models, descriptions, tags and lineage, from the manifest of the
+  last build (dbt/target, mounted read-only), with its run results when there are any.
 
 Usage (normally through `make catalog-sync`):
-    docker compose --profile core --profile openmetadata run --rm catalog-ingest postgres
+    docker compose --profile core --profile openmetadata run --rm catalog-ingest postgres|dbt
 """
 
 import base64
@@ -20,6 +22,7 @@ import os
 import sys
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from hdp_env import secret
@@ -29,6 +32,7 @@ DATABASE = "healthcare"
 INGEST_USER = "catalog_ingest"
 ADMIN_EMAIL = "admin@open-metadata.org"
 INGESTION_BOT = "ingestion-bot"
+DBT_TARGET = Path("/opt/hdp/dbt/target")
 # The platform's schemas (PRD 7.1, ADR-002); nothing else in the database is catalogued.
 SCHEMAS = (
     "raw_phi",
@@ -125,6 +129,39 @@ def postgres_workflow(base: str, token: str, password: str) -> dict[str, Any]:
     }
 
 
+def dbt_workflow(base: str, token: str, target: Path | None = None) -> dict[str, Any]:
+    target = target or DBT_TARGET
+    manifest = target / "manifest.json"
+    if not manifest.is_file():
+        raise FileNotFoundError(f"no dbt manifest at {manifest}: run make cdm-build first")
+    source: dict[str, Any] = {"dbtConfigType": "local", "dbtManifestFilePath": str(manifest)}
+    for key, name in (
+        ("dbtRunResultsFilePath", "run_results.json"),
+        ("dbtCatalogFilePath", "catalog.json"),
+    ):
+        if (target / name).is_file():
+            source[key] = str(target / name)
+    return {
+        "source": {
+            "type": "dbt",
+            "serviceName": SERVICE,
+            "sourceConfig": {
+                "config": {
+                    "type": "DBT",
+                    "dbtConfigSource": source,
+                    "dbtUpdateDescriptions": True,
+                    "includeTags": True,
+                }
+            },
+        },
+        "sink": {"type": "metadata-rest", "config": {}},
+        "workflowConfig": {
+            "loggerLevel": "INFO",
+            "openMetadataServerConfig": server_config(base, token),
+        },
+    }
+
+
 def run(config: dict[str, Any]) -> None:  # pragma: no cover (needs the ingestion image)
     from metadata.workflow.metadata import MetadataWorkflow
 
@@ -136,12 +173,15 @@ def run(config: dict[str, Any]) -> None:  # pragma: no cover (needs the ingestio
 
 
 def main(argv: list[str]) -> int:
-    if argv != ["postgres"]:
-        print("usage: python -m catalog.ingest postgres", file=sys.stderr)
+    if argv not in (["postgres"], ["dbt"]):
+        print("usage: python -m catalog.ingest postgres|dbt", file=sys.stderr)
         return 2
     base = catalog_url()
     token = bot_token(secret("OPENMETADATA_ADMIN_PASSWORD"), base)
-    run(postgres_workflow(base, token, secret("CATALOG_INGEST_PASSWORD")))
+    if argv == ["dbt"]:
+        run(dbt_workflow(base, token))
+    else:
+        run(postgres_workflow(base, token, secret("CATALOG_INGEST_PASSWORD")))
     return 0
 
 

@@ -1,5 +1,6 @@
-"""The live catalog (GOV-7): the warehouse's structure is in OpenMetadata, read by a login
-that reads no rows, and the admin no longer answers to the first-start password."""
+"""The live catalog (GOV-7): the warehouse's structure, the dbt models and the DAGs are in
+OpenMetadata, with lineage from the FHIR resource types to the marts; the admin no longer
+answers to the first-start password."""
 
 import base64
 from collections.abc import Iterator
@@ -58,3 +59,51 @@ def test_researcher_views_are_catalogued_as_views(client: httpx.Client) -> None:
 def test_identified_tables_are_catalogued_by_structure(client: httpx.Client) -> None:
     patient = _get(client, f"/api/v1/tables/name/{DATABASE}.raw_phi.fhir_patient", fields="columns")
     assert patient["columns"]
+
+
+def test_the_dags_are_pipelines_with_their_tasks(client: httpx.Client) -> None:
+    pipeline = _get(client, "/api/v1/pipelines/name/hdp_airflow.mpi_deid_omop", fields="tasks")
+    tasks = {task["name"]: task for task in pipeline["tasks"]}
+    assert {"mpi_match", "deid_build", "cdm_build", "dq12_gate"} <= set(tasks)
+    assert tasks["deid_build"]["downstreamTasks"] == ["deid_notes"]
+
+
+def test_dbt_models_carry_their_descriptions(client: httpx.Client) -> None:
+    mart = _get(
+        client, f"/api/v1/tables/name/{DATABASE}.marts.readmissions_30d", fields="dataModel"
+    )
+    assert mart["dataModel"]["modelType"] == "DBT"
+    assert mart.get("description")
+
+
+def _downstream(client: httpx.Client, kind: str, fqn: str) -> set[tuple[str, str]]:
+    graph = _get(client, f"/api/v1/lineage/{kind}/name/{fqn}", upstreamDepth=0, downstreamDepth=1)
+    start = graph["entity"]["id"]
+    nodes = {node["id"]: (node["type"], node["fullyQualifiedName"]) for node in graph["nodes"]}
+    return {
+        nodes[edge["toEntity"]]
+        for edge in graph.get("downstreamEdges", [])
+        if edge["fromEntity"] == start and edge["toEntity"] in nodes
+    }
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "mart"),
+    [
+        ("Encounter", "marts.researcher_readmissions_by_year"),
+        ("Patient", "cdm.person"),
+    ],
+)
+def test_lineage_runs_from_the_fhir_resource_type_to_the_marts(
+    client: httpx.Client, resource_type: str, mart: str
+) -> None:
+    """The PRD's Phase 6 gate: lineage visible from FHIR to the marts."""
+    target = ("table", f"{DATABASE}.{mart}")
+    seen: set[tuple[str, str]] = set()
+    frontier = {("apiEndpoint", f"hdp_fhir.fhir_r4.{resource_type}")}
+    for _ in range(12):
+        if target in seen:
+            break
+        frontier = {nxt for kind, fqn in frontier for nxt in _downstream(client, kind, fqn)} - seen
+        seen |= frontier
+    assert target in seen, sorted(fqn for _, fqn in seen)

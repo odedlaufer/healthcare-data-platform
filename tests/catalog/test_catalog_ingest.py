@@ -6,6 +6,7 @@ import json
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -104,6 +105,39 @@ def test_postgres_workflow_reads_the_platform_schemas_as_catalog_ingest() -> Non
         "authProvider": "openmetadata",
         "securityConfig": {"jwtToken": "bot-jwt"},
     }
+
+
+def test_dbt_workflow_reads_the_manifest_and_the_results_it_finds(tmp_path: Path) -> None:
+    (tmp_path / "manifest.json").write_text("{}")
+    config = ingest.dbt_workflow("http://om:8585", "bot-jwt", tmp_path)
+    source = config["source"]["sourceConfig"]["config"]["dbtConfigSource"]
+    assert source == {
+        "dbtConfigType": "local",
+        "dbtManifestFilePath": str(tmp_path / "manifest.json"),
+    }
+    assert config["source"]["serviceName"] == ingest.SERVICE
+    (tmp_path / "run_results.json").write_text("{}")
+    (tmp_path / "catalog.json").write_text("{}")
+    source = ingest.dbt_workflow("http://om:8585", "bot-jwt", tmp_path)["source"]
+    paths = source["sourceConfig"]["config"]["dbtConfigSource"]
+    assert paths["dbtRunResultsFilePath"] == str(tmp_path / "run_results.json")
+    assert paths["dbtCatalogFilePath"] == str(tmp_path / "catalog.json")
+
+
+def test_dbt_workflow_needs_a_manifest(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="make cdm-build"):
+        ingest.dbt_workflow("http://om:8585", "bot-jwt", tmp_path)
+
+
+def test_main_runs_the_dbt_workflow(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "manifest.json").write_text("{}")
+    monkeypatch.setattr(ingest, "DBT_TARGET", tmp_path)
+    monkeypatch.setattr(ingest, "secret", lambda name: "admin-pw")
+    monkeypatch.setattr(ingest, "bot_token", lambda password, base: "jwt")
+    ran: list[dict[str, Any]] = []
+    monkeypatch.setattr(ingest, "run", ran.append)
+    assert ingest.main(["dbt"]) == 0
+    assert ran[0]["source"]["type"] == "dbt"
 
 
 def test_main_rejects_an_unknown_workflow(capsys: pytest.CaptureFixture[str]) -> None:
