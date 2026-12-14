@@ -286,7 +286,7 @@ ci-pipeline: ## CI only (PRD 8.4, pipeline.yml): 200 Synthea patients through in
 	$(MAKE) clinic-b SYNTHEA_POPULATION=200
 	$(MAKE) fhir-export fhir-flatten clinic-b-land clinic-b-load
 	$(MAKE) mpi-standardise mpi-match mpi-score
-	uv run python -m ohdsi.vocab.fixture tests/golden/vocabulary.json
+	uv run python -m ohdsi.vocab.fixture tests/golden/vocabulary.json tests/pipeline/vocabulary.json
 	$(MAKE) deid-build deid-notes
 	uv run python -m deid.scan --gate --schemas deid
 	$(MAKE) cdm-build deid-scan

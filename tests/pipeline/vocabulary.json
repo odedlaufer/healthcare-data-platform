@@ -1,0 +1,16 @@
+{
+  "_note": [
+    "CI only (make ci-pipeline), loaded after tests/golden/vocabulary.json: the demographic and visit concepts the dbt seeds name (omop_demographic_concepts, omop_visit_concepts, omop_encounter_kinds) that the golden fixture lacks, so the CDM's concept_in_domain tests hold on 200 Synthea patients. Ids, names and domains as in Athena."
+  ],
+  "concept": [
+    [44814653, "Unknown", "Gender", "Gender", "Gender", "S", "OMOP4822052"],
+    [8516, "Black or African American", "Race", "Race", "Race", "S", "3"],
+    [8515, "Asian", "Race", "Race", "Race", "S", "2"],
+    [8657, "American Indian or Alaska Native", "Race", "Race", "Race", "S", "1"],
+    [8557, "Native Hawaiian or Other Pacific Islander", "Race", "Race", "Race", "S", "4"],
+    [38003563, "Hispanic or Latino", "Ethnicity", "Ethnicity", "Ethnicity", "S", "Hispanic"],
+    [581476, "Home Visit", "Visit", "Visit", "Visit", "S", "OMOP4822036"],
+    [722455, "Telehealth", "Visit", "Visit", "Visit", "S", "OMOP5070039"],
+    [581385, "Observation Room", "Visit", "Visit", "Visit", "S", "OMOP4822458"]
+  ]
+}
