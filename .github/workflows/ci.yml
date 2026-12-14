@@ -1,6 +1,10 @@
 name: ci
 
+# PRD 8.4: on every pull request, and on main after each merge.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
