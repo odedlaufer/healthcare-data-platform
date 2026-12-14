@@ -154,3 +154,33 @@ def test_tables_carry_their_glossary_terms(client: httpx.Client) -> None:
     assert "hdp_clinical.measures.readmission_30d" in terms
     person = _get(client, f"/api/v1/tables/name/{DATABASE}.cdm.person", fields="tags")
     assert "hdp_clinical.omop_cdm.person" in {t["tagFQN"] for t in person["tags"]}
+
+
+def _test_cases(client: httpx.Client, table: str) -> list[dict[str, Any]]:
+    link = f"<#E::table::{DATABASE}.{table}>"
+    cases: list[dict[str, Any]] = _get(
+        client,
+        "/api/v1/dataQuality/testCases",
+        entityLink=link,
+        includeAllTests=True,
+        fields="testCaseResult,testDefinition",
+        limit=200,
+    )["data"]
+    return cases
+
+
+def test_dbt_test_results_are_on_their_tables(client: httpx.Client) -> None:
+    """GOV-10: dbt's tests, with their last result, on the tables they check."""
+    cases = _test_cases(client, "cdm.person")
+    assert cases
+    assert any(case.get("testCaseResult") for case in cases)
+
+
+def test_the_dqd_summary_is_on_each_checked_cdm_table(client: httpx.Client) -> None:
+    """GOV-10: the DQD summary on each table (needs make cdm-dqd before the sync)."""
+    for table in ("cdm.person", "cdm.visit_occurrence", "cdm.measurement"):
+        dqd = [c for c in _test_cases(client, table) if c["name"] == "ohdsi_dqd"]
+        assert len(dqd) == 1, table
+        result = dqd[0]["testCaseResult"]
+        assert result["testCaseStatus"] in ("Success", "Failed")
+        assert "DQD checks passed" in result["result"]

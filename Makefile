@@ -153,7 +153,7 @@ cdm-build: up ## dbt build: the OMOP CDM from the de-identified zone, with its t
 	uv run python -m hdp_env.dbt_runner build --full-refresh --exclude tag:dq11
 
 cdm-gate: up ## Publish gate: vocabulary mapping >= 98% per source and OMOP table (DQ-11), after cdm-build
-	uv run python -m hdp_env.dbt_runner test --select tag:dq11
+	uv run python -m hdp_env.dbt_runner test --select tag:dq11 --target-path target/dq11
 
 ohdsi-image: ## Build the pinned R image for DQD and Achilles (ADR-003; 10 to 30 min the first time)
 	$(COMPOSE) --profile ohdsi build ohdsi
@@ -194,13 +194,14 @@ catalog-up: up ## Start OpenMetadata, stopping HAPI FHIR and Metabase to make ro
 	$(COMPOSE) up -d --wait openmetadata
 	uv run python -m catalog.provision
 
-catalog-sync: ## Catalogue the warehouse, dbt and the DAGs, with lineage from FHIR to the marts, PII/PHI tags and the glossary (GOV-7 to GOV-9; needs: make catalog-up, airflow-up, cdm-build)
+catalog-sync: ## Catalogue the warehouse, dbt and the DAGs, with lineage from FHIR to the marts, PII/PHI tags, the glossary and quality results (GOV-7 to GOV-10; needs: make catalog-up, airflow-up, cdm-build)
 	@test -f dbt/target/manifest.json || (echo "no dbt manifest: run make cdm-build first" && exit 1)
 	$(COMPOSE) run --rm catalog-ingest postgres
 	$(COMPOSE) run --rm catalog-ingest dbt
 	uv run python -m catalog.lineage
 	uv run python -m catalog.classify
 	uv run python -m catalog.glossary
+	uv run python -m catalog.quality
 
 adt-score: ## Score the live census against the truth: DQ-13, DQ-14 and latency p95 < 5 s (after a replay)
 	uv run python -m adt.score
