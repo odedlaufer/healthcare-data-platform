@@ -107,3 +107,29 @@ def test_lineage_runs_from_the_fhir_resource_type_to_the_marts(
         frontier = {nxt for kind, fqn in frontier for nxt in _downstream(client, kind, fqn)} - seen
         seen |= frontier
     assert target in seen, sorted(fqn for _, fqn in seen)
+
+
+def _column_tags(client: httpx.Client, table: str) -> dict[str, set[str]]:
+    entity = _get(client, f"/api/v1/tables/name/{DATABASE}.{table}", fields="columns,tags")
+    return {c["name"]: {t["tagFQN"] for t in c.get("tags") or []} for c in entity["columns"]}
+
+
+def test_identifiers_carry_pii_and_phi_tags(client: httpx.Client) -> None:
+    """GOV-8: suggested on every column, for the steward to review."""
+    patient = _column_tags(client, "raw_phi.fhir_patient")
+    assert {"PII.Sensitive", "PHI.Direct"} <= patient["mrn"]
+    assert {"PII.Sensitive", "PHI.Quasi"} <= patient["gender"]
+    person = _column_tags(client, "deid.person")
+    assert "PHI.Quasi" in person["birth_date"]
+    assert not any(tag.startswith("PHI.Direct") for tags in person.values() for tag in tags)
+    view = _column_tags(client, "marts.researcher_readmissions_by_year")
+    assert all(
+        tags & {"PII.Sensitive", "PII.NonSensitive"} == {"PII.NonSensitive"}
+        for tags in view.values()
+    )
+
+
+def test_every_column_has_exactly_one_pii_tag(client: httpx.Client) -> None:
+    for table in ("raw_phi.fhir_encounter", "cdm.person", "marts.readmissions_30d", "ops.dqd_run"):
+        for column, tags in _column_tags(client, table).items():
+            assert len({t for t in tags if t.startswith("PII.")}) == 1, (table, column)
