@@ -17,3 +17,4 @@
 | [ADR-013](ADR-013-mart-definitions.md) | How the marts define readmission, length of stay, the diabetes cohort and ED trends | Accepted |
 | [ADR-014](ADR-014-audit-trail.md) | The audit trail is read from Postgres's JSON log, through Postgres | Accepted |
 | [ADR-015](ADR-015-row-access-and-masking.md) | Row-level security by source, and masking views for the de-identified person | Accepted |
+| [ADR-016](ADR-016-catalog-deployment.md) | OpenMetadata on the platform's Postgres, with one-off ingestion runs | Accepted |

@@ -14,6 +14,9 @@ chmod 600 "$ENV_FILE"
 
 hex() { openssl rand -hex "$1" | tr -d '\n'; }
 fernet_key() { openssl rand -base64 32 | tr -d '\n' | tr '+/' '-_'; }
+# OpenMetadata's password policy wants an upper-case letter, a lower-case letter, a digit and
+# one of its special characters, in 8 to 56 characters.
+catalog_password() { printf 'Hdp@%s' "$(hex 20)"; }
 
 # Print the legacy secret file's value; fail if there is none.
 legacy() {
@@ -56,6 +59,30 @@ census_dashboard_password() { hex 32; }
 research_dashboard_password() { hex 32; }
 quality_dashboard_password() { hex 32; }
 governance_dashboard_password() { hex 32; }
+openmetadata_db_password() { hex 32; }
+openmetadata_fernet_key() { fernet_key; }
+openmetadata_admin_password() { catalog_password; }
+catalog_ingest_password() { hex 32; }
+
+# The key pair that signs OpenMetadata's tokens (its bundled pair is public), as base64 DER.
+# The two halves are created together: one without the other would never verify.
+ensure_jwt_keys() {
+  has_private=0
+  has_public=0
+  grep -q '^OPENMETADATA_JWT_PRIVATE_KEY=' "$ENV_FILE" && has_private=1
+  grep -q '^OPENMETADATA_JWT_PUBLIC_KEY=' "$ENV_FILE" && has_public=1
+  [ "$has_private$has_public" = 11 ] && return 0
+  if [ "$has_private$has_public" != 00 ]; then
+    echo "only one half of the OpenMetadata key pair is in $ENV_FILE: remove it and run again" >&2
+    exit 1
+  fi
+  pem="$(openssl genrsa 2048 2>/dev/null)"
+  private="$(printf '%s\n' "$pem" | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)"
+  public="$(printf '%s\n' "$pem" | openssl rsa -pubout -outform DER 2>/dev/null | openssl base64 -A)"
+  { [ -n "$private" ] && [ -n "$public" ]; } || { echo "could not create the OpenMetadata key pair" >&2; exit 1; }
+  printf 'OPENMETADATA_JWT_PRIVATE_KEY=%s\nOPENMETADATA_JWT_PUBLIC_KEY=%s\n' "$private" "$public" >> "$ENV_FILE"
+  echo "added OPENMETADATA_JWT_PRIVATE_KEY and OPENMETADATA_JWT_PUBLIC_KEY to $ENV_FILE"
+}
 
 ensure POSTGRES_PASSWORD postgres_password
 ensure S3_ACCESS_KEY s3_access_key
@@ -76,3 +103,8 @@ ensure CENSUS_DASHBOARD_PASSWORD census_dashboard_password
 ensure RESEARCH_DASHBOARD_PASSWORD research_dashboard_password
 ensure QUALITY_DASHBOARD_PASSWORD quality_dashboard_password
 ensure GOVERNANCE_DASHBOARD_PASSWORD governance_dashboard_password
+ensure OPENMETADATA_DB_PASSWORD openmetadata_db_password
+ensure OPENMETADATA_FERNET_KEY openmetadata_fernet_key
+ensure OPENMETADATA_ADMIN_PASSWORD openmetadata_admin_password
+ensure CATALOG_INGEST_PASSWORD catalog_ingest_password
+ensure_jwt_keys

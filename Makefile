@@ -1,8 +1,8 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-PACKAGES := sources ingest mpi deid adt metabase audit hdp_env
-COMPOSE := docker compose --profile core --profile airflow --profile fhir --profile adt --profile metabase
+PACKAGES := sources ingest mpi deid adt metabase audit catalog hdp_env
+COMPOSE := docker compose --profile core --profile airflow --profile fhir --profile adt --profile metabase --profile openmetadata
 VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
 # Laptop scale (ADR-007); the PRD full scale is SYNTHEA_POPULATION=10000.
 SYNTHEA_POPULATION ?= 2000
@@ -43,7 +43,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up catalog-up catalog-sync audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase test-catalog check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -188,6 +188,15 @@ metabase-up: up ## Start Metabase and create its dashboards (FR-ADT5, FR-AN6); a
 	$(COMPOSE) up -d --wait metabase
 	uv run python -m metabase.provision
 
+catalog-up: up ## Start OpenMetadata, stopping HAPI FHIR and Metabase to make room (GOV-7, ADR-016); admin login admin@open-metadata.org, OPENMETADATA_ADMIN_PASSWORD in .env
+	$(COMPOSE) stop hapi hapi-db metabase
+	$(COMPOSE) run --rm openmetadata-db-init
+	$(COMPOSE) up -d --wait openmetadata
+	uv run python -m catalog.provision
+
+catalog-sync: ## Ingest the warehouse's structure into the catalog (GOV-7; needs: make catalog-up)
+	$(COMPOSE) run --rm catalog-ingest postgres
+
 adt-score: ## Score the live census against the truth: DQ-13, DQ-14 and latency p95 < 5 s (after a replay)
 	uv run python -m adt.score
 
@@ -221,7 +230,7 @@ typecheck-ty: ## Type-check with ty (informational, alongside mypy until it matc
 	uv run ty check
 
 test: ## Run unit tests with coverage (fails under 80%)
-	uv run pytest -m "not integration and not airflow and not fhir and not golden and not adt and not metabase" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
+	uv run pytest -m "not integration and not airflow and not fhir and not golden and not adt and not metabase and not catalog" $(addprefix --cov=,$(PACKAGES)) --cov-report=term-missing --cov-fail-under=80
 
 test-integration: ## Run integration tests (needs: make up)
 	uv run pytest -m integration
@@ -242,5 +251,8 @@ test-adt: ## Run the live ADT intake tests (needs: make adt-up)
 
 test-metabase: ## Run the live dashboard tests (needs: make metabase-up)
 	uv run pytest -m metabase
+
+test-catalog: ## Run the live catalog tests (needs: make catalog-up catalog-sync)
+	uv run pytest -m catalog
 
 check: lint typecheck test ## Run all checks (same as CI)

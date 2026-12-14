@@ -45,6 +45,8 @@ SCHEMA_USAGE: dict[str, set[str]] = {
     # The data-quality and governance dashboards' roles (FR-AN6, migration 029).
     "quality_viewer": {"ops"},
     "audit_viewer": {"audit"},
+    # The catalog's ingestion reads the system catalogs only (GOV-7, migration 031).
+    "catalog_reader": set(),
 }
 
 # Privileges each role gets on new engineer-owned tables (section 7.1, GOV-4).
@@ -60,6 +62,7 @@ TABLE_PRIVILEGES: dict[str, dict[str, frozenset[str]]] = {
     "census_viewer": {},
     "quality_viewer": {},
     "audit_viewer": {},
+    "catalog_reader": {},
     "pgaudit_auditor": dict.fromkeys(("raw_phi", "mpi"), READ_WRITE),
 }
 
@@ -203,6 +206,7 @@ def test_omop_cdm_read_access(conn: Conn, role: str, table: str, allowed: bool) 
         ("analyst", False),
         ("researcher", False),
         ("census_viewer", False),
+        ("catalog_reader", False),
     ],
 )
 def test_only_engineer_can_create_temporary_tables(conn: Conn, role: str, allowed: bool) -> None:

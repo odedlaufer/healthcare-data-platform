@@ -530,6 +530,162 @@ services:
     mem_limit: 1536m
     restart: unless-stopped
 
+  openmetadata-db-init:
+    # OpenMetadata's own database and the catalog's ingestion login (init_openmetadata_db.sh).
+    profiles: [openmetadata]
+    image: hdp/postgres:16.16-pgaudit
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/opt/hdp/init_openmetadata_db.sh"]
+    secrets:
+      - postgres_password
+      - openmetadata_db_password
+      - catalog_ingest_password
+    volumes:
+      - ./governance/postgres:/opt/hdp:ro
+    restart: "no"
+
+  elasticsearch:
+    # OpenMetadata's search index (ADR-016). Rebuilt from the catalog's database at any time,
+    # so it is not exposed and its volume holds nothing that cannot be recreated.
+    profiles: [openmetadata]
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      # A nearly full laptop disk must not turn the index read-only.
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    mem_limit: 1g
+    restart: unless-stopped
+
+  openmetadata-migrate:
+    # OpenMetadata does not migrate its database on start; this does, before every start.
+    profiles: [openmetadata]
+    image: &openmetadata-server docker.getcollate.io/openmetadata/server:2.1.1
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        export DB_USER_PASSWORD="$$(cat /run/secrets/openmetadata_db_password)"
+        FERNET_KEY="$$(cat /run/secrets/openmetadata_fernet_key)"
+        && exec ./bootstrap/openmetadata-ops.sh migrate
+    environment: &openmetadata-env
+      DB_DRIVER_CLASS: org.postgresql.Driver
+      DB_SCHEME: postgresql
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_PARAMS: sslmode=disable
+      OM_DATABASE: openmetadata_db
+      DB_USER: openmetadata
+      # Postgres is shared with the platform: a small pool, not OpenMetadata's default of 100.
+      DB_CONNECTION_POOL_MAX_SIZE: "10"
+      DB_CONNECTION_POOL_MIN_SIZE: "2"
+      DB_CONNECTION_POOL_MIN_IDLE: "2"
+      DB_CONNECTION_POOL_INITIAL_SIZE: "2"
+      SEARCH_TYPE: elasticsearch
+      ELASTICSEARCH_HOST: elasticsearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+      # Ingestion runs as one-off containers (make catalog-sync), not from an Airflow of
+      # OpenMetadata's own (ADR-016).
+      PIPELINE_SERVICE_CLIENT_ENABLED: "false"
+      AUTHENTICATION_PROVIDER: basic
+      AUTHENTICATION_ENABLE_SELF_SIGNUP: "false"
+      AUTHORIZER_ADMIN_PRINCIPALS: "[admin]"
+      # The platform's own key pair signs the tokens; the bundled pair is public.
+      RSA_PUBLIC_KEY_FILE_PATH: /tmp/omkeys/public_key.der
+      RSA_PRIVATE_KEY_FILE_PATH: /tmp/omkeys/private_key.der
+      JWT_ISSUER: hdp.local
+      JWT_KEY_ID: hdp-openmetadata
+      OPENMETADATA_HEAP_OPTS: -Xmx1G -Xms512m
+    secrets:
+      - openmetadata_db_password
+      - openmetadata_fernet_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    mem_limit: 1536m
+    restart: "no"
+
+  openmetadata:
+    # The catalog (GOV-7 to GOV-10, ADR-016). Database password, Fernet key and signing keys
+    # are read from Docker secrets at start, into the process and a private temporary folder,
+    # never into a Compose environment value.
+    profiles: [openmetadata]
+    image: *openmetadata-server
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        umask 077 && mkdir -p /tmp/omkeys
+        && base64 -d /run/secrets/openmetadata_jwt_private_key > /tmp/omkeys/private_key.der
+        && base64 -d /run/secrets/openmetadata_jwt_public_key > /tmp/omkeys/public_key.der
+        && export DB_USER_PASSWORD="$$(cat /run/secrets/openmetadata_db_password)"
+        FERNET_KEY="$$(cat /run/secrets/openmetadata_fernet_key)"
+        && exec /openmetadata-start.sh
+    environment: *openmetadata-env
+    secrets:
+      - openmetadata_db_password
+      - openmetadata_fernet_key
+      - openmetadata_jwt_private_key
+      - openmetadata_jwt_public_key
+    ports:
+      - "127.0.0.1:48585:8585"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8586/healthcheck || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      openmetadata-migrate:
+        condition: service_completed_successfully
+    mem_limit: 2g
+    restart: unless-stopped
+
+  catalog-ingest:
+    # One ingestion workflow per run, then exit (make catalog-sync, ADR-016): OpenMetadata's
+    # ingestion image runs catalog/ingest.py with the platform's hdp_env.
+    profiles: [openmetadata]
+    image: docker.getcollate.io/openmetadata/ingestion:2.1.1
+    entrypoint: ["python", "-m", "catalog.ingest"]
+    working_dir: /opt/hdp
+    environment:
+      PYTHONPATH: /opt/hdp
+      HDP_OPENMETADATA_URL: http://openmetadata:8585
+      HDP_PG_HOST: postgres
+    secrets:
+      - openmetadata_admin_password
+      - catalog_ingest_password
+    volumes:
+      - ./catalog:/opt/hdp/catalog:ro
+      - ./hdp_env:/opt/hdp/hdp_env:ro
+    depends_on:
+      openmetadata:
+        condition: service_healthy
+    mem_limit: 2g
+    restart: "no"
+
 secrets:
   # Values come from .env (git-ignored, mode 600), created by `make secrets`. Each is mounted
   # into the services that need it as a file under /run/secrets, never as an environment value.
@@ -569,6 +725,18 @@ secrets:
     environment: QUALITY_DASHBOARD_PASSWORD
   governance_dashboard_password:
     environment: GOVERNANCE_DASHBOARD_PASSWORD
+  openmetadata_db_password:
+    environment: OPENMETADATA_DB_PASSWORD
+  openmetadata_fernet_key:
+    environment: OPENMETADATA_FERNET_KEY
+  openmetadata_admin_password:
+    environment: OPENMETADATA_ADMIN_PASSWORD
+  openmetadata_jwt_private_key:
+    environment: OPENMETADATA_JWT_PRIVATE_KEY
+  openmetadata_jwt_public_key:
+    environment: OPENMETADATA_JWT_PUBLIC_KEY
+  catalog_ingest_password:
+    environment: CATALOG_INGEST_PASSWORD
 
 volumes:
   pgdata:
@@ -576,3 +744,4 @@ volumes:
   airflow-logs:
   hapi-pgdata:
   rabbitmq-data:
+  es-data:
