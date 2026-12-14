@@ -36,3 +36,8 @@ def test_mpi_deid_omop_waits_for_every_source_fhir_ingest_lands() -> None:
     for source in ("hospital_a", "mimic", "clinic_b"):
         assert f'raw_zone("{source}")' in ingest
         assert f'"{source}"' in omop
+
+
+def test_vocab_refresh_defaults_to_the_makefile_release() -> None:
+    release = _dag_value("VOCAB_RELEASE", "vocab_refresh")
+    assert _makefile_value("VOCAB_DIR") == f"data/vocab/{release}"

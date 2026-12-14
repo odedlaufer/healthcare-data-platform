@@ -3,7 +3,7 @@ SHELL := /bin/bash
 
 PACKAGES := sources ingest mpi deid adt metabase audit catalog hdp_env
 COMPOSE := docker compose --profile core --profile airflow --profile fhir --profile adt --profile metabase --profile openmetadata
-VOCAB_DIR ?= data/vocab/v5.0_2026-08-29
+VOCAB_DIR ?= data/vocab/v5.0_2026-12-09
 # Laptop scale (ADR-007); the PRD full scale is SYNTHEA_POPULATION=10000.
 SYNTHEA_POPULATION ?= 2000
 SYNTHEA_SEED ?= 20261101
@@ -43,7 +43,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up catalog-up catalog-sync audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase test-catalog check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate vocab-refresh vocab-rollback ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up catalog-up catalog-sync audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase test-catalog check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -217,6 +217,22 @@ psql: ## Open psql as admin
 
 vocab: ## Load Athena vocabularies (VOCAB_DIR=data/vocab/<release>)
 	uv run python -m ohdsi.vocab.load_vocab $(VOCAB_DIR)
+
+vocab-refresh: up ## Test a new Athena release beside the live one, then switch (FR-AF3, CH-4; VOCAB_DIR=data/vocab/<release>; rebuild make ohdsi-image first)
+	@set -e; run="manual-$$(date -u +%Y%m%dT%H%M%SZ)"; release="$(notdir $(VOCAB_DIR))"; \
+	uv run python -m ohdsi.vocab.load_vocab $(VOCAB_DIR) --schema vocab_next; \
+	uv run python -m ohdsi.vocab.refresh validate --run-id "$$run" --release "$$release"; \
+	uv run python -m ohdsi.vocab.refresh prepare; \
+	uv run python -m ohdsi.vocab.refresh test-build; \
+	mkdir -p data/ohdsi; $(COMPOSE) --profile ohdsi run --rm ohdsi dqd_next; \
+	uv run python -m ohdsi.vocab.refresh compare --run-id "$$run" --release "$$release"; \
+	uv run python -m ohdsi.vocab.refresh switch --run-id "$$run" --release "$$release"; \
+	uv run python -m hdp_env.dbt_runner build --full-refresh --exclude tag:dq11; \
+	uv run python -m ohdsi.vocab.refresh cleanup
+
+vocab-rollback: up ## Put back the release the last vocab-refresh replaced (vocab_prev), then rebuild the CDM
+	uv run python -m ohdsi.vocab.refresh rollback --run-id "manual-rollback-$$(date -u +%Y%m%dT%H%M%SZ)"
+	uv run python -m hdp_env.dbt_runner build --full-refresh --exclude tag:dq11
 
 lint: ## Lint and check formatting (ruff)
 	uv run ruff check .

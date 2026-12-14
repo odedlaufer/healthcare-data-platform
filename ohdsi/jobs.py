@@ -6,7 +6,7 @@ answers when it has finished; this waits for the service to be up, sends the req
 token from the secret OHDSI_JOB_TOKEN, and exits non-zero unless the task succeeded.
 
 Usage (normally from the mpi_deid_omop DAG):
-    python -m ohdsi.jobs dqd|achilles
+    python -m ohdsi.jobs dqd|dqd_next|achilles
 """
 
 import argparse
@@ -20,7 +20,7 @@ import httpx
 
 from hdp_env import secret
 
-TASKS = ("dqd", "achilles")
+TASKS = ("dqd", "dqd_next", "achilles")
 DEFAULT_URL = "http://ohdsi-jobs:8787"
 READY_TIMEOUT_SECONDS = 120.0
 READY_POLL_SECONDS = 5.0

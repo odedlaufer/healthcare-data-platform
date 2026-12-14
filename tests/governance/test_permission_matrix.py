@@ -230,3 +230,26 @@ def test_analysts_read_the_de_identified_person_and_notes_only_masked(conn: Conn
         assert not _scalar(conn, "SELECT has_table_privilege('analyst', %s, 'SELECT')", (table,))
     for view in ("deid.person_masked", "deid.document_reference_masked"):
         assert _scalar(conn, "SELECT has_table_privilege('analyst', %s, 'SELECT')", (view,))
+
+
+REFRESH_SCHEMAS = (
+    "vocab_next",
+    "vocab_prev",
+    "omop_stage_next",
+    "cdm_next",
+    "ops_next",
+    "marts_next",
+)
+
+
+def test_vocab_refresh_schemas_are_the_engineers_alone(conn: Conn) -> None:
+    """FR-AF3, migration 032: the test build is not a second door to the data."""
+    rows = conn.execute(
+        "SELECT nspname, pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = ANY(%s)",
+        (list(REFRESH_SCHEMAS),),
+    ).fetchall()
+    assert dict(rows) == dict.fromkeys(REFRESH_SCHEMAS, "engineer")
+    for role in sorted(SCHEMA_USAGE):
+        for schema in REFRESH_SCHEMAS:
+            usage = "SELECT has_schema_privilege(%s, %s, 'USAGE')"
+            assert not _scalar(conn, usage, (role, schema)), (role, schema)

@@ -1,4 +1,4 @@
-# Job service for Airflow (ADR-012): runs run.R's dqd or achilles on request and answers when
+# Job service for Airflow (ADR-012): runs run.R's dqd, dqd_next or achilles on request and answers when
 # the job has finished, so Airflow needs no Docker access. The caller sends the token from the
 # Docker secret ohdsi_job_token as a bearer token. The service is on the Compose network only
 # (no published port), and runs one request at a time, so jobs never overlap.
@@ -7,7 +7,7 @@
 #   Rscript -e "plumber::pr_run(plumber::pr('/opt/ohdsi/jobs.R'), host = '0.0.0.0', port = 8787)"
 
 token <- readLines("/run/secrets/ohdsi_job_token", warn = FALSE)[[1]]
-tasks <- c("dqd", "achilles")
+tasks <- c("dqd", "dqd_next", "achilles")
 
 #* The service is up.
 #* @get /health

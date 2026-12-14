@@ -3,6 +3,9 @@
 #   docker compose --profile ohdsi run --rm ohdsi dqd
 #   docker compose --profile ohdsi run --rm ohdsi achilles
 #
+# dqd_next checks the vocab_refresh DAG's test build instead: cdm_next against vocab_next,
+# into results.dqdashboard_results_next and /output/dqd_next (FR-AF3).
+#
 # Connects as the platform's admin with the engineer role set for the session, so results are
 # owned by engineer and readable through the results schema's default privileges. The
 # password is read from the Docker secret, never from the environment or the command line.
@@ -17,7 +20,7 @@ setwd("/tmp")
 
 args <- commandArgs(trailingOnly = TRUE)
 task <- if (length(args) > 0) args[[1]] else ""
-if (!task %in% c("dqd", "achilles")) stop("usage: run.R dqd | achilles")
+if (!task %in% c("dqd", "dqd_next", "achilles")) stop("usage: run.R dqd | dqd_next | achilles")
 
 connection <- DatabaseConnector::createConnectionDetails(
   dbms = "postgresql",
@@ -31,25 +34,26 @@ threads <- as.integer(Sys.getenv("OHDSI_THREADS", "1"))
 output <- "/output"
 cat(readLines("/opt/ohdsi/versions.txt"), sep = "\n")
 
-if (task == "dqd") {
+if (task %in% c("dqd", "dqd_next")) {
+  suffix <- if (task == "dqd_next") "_next" else ""
   # DQD 2.9.1 with DatabaseConnector 8 closes its connection twice after writing the results,
   # and the second close fails on the NULL connection. That error is ignored only when this
   # run wrote a results file; any other failure stops the run.
   started <- Sys.time()
-  results_file <- file.path(output, "dqd", "dqd_results.json")
+  results_file <- file.path(output, task, "dqd_results.json")
   tryCatch(DataQualityDashboard::executeDqChecks(
     connectionDetails = connection,
-    cdmDatabaseSchema = "cdm",
+    cdmDatabaseSchema = paste0("cdm", suffix),
     resultsDatabaseSchema = "results",
-    vocabDatabaseSchema = "vocab",
-    cohortDatabaseSchema = "cdm",
+    vocabDatabaseSchema = paste0("vocab", suffix),
+    cohortDatabaseSchema = paste0("cdm", suffix),
     cdmSourceName = "hdp",
     cdmVersion = "5.4",
     numThreads = threads,
-    outputFolder = file.path(output, "dqd"),
+    outputFolder = file.path(output, task),
     outputFile = "dqd_results.json",
     writeToTable = TRUE,
-    writeTableName = "dqdashboard_results",
+    writeTableName = paste0("dqdashboard_results", suffix),
     verboseMode = FALSE
   ), error = function(e) {
     fresh <- file.exists(results_file) && file.mtime(results_file) >= started
