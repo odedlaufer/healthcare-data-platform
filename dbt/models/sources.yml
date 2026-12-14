@@ -14,8 +14,9 @@ sources:
       - name: immunization
 
   - name: vocab
-    description: OHDSI Athena vocabularies (FR-CDM1, ADR-005).
-    schema: vocab
+    description: OHDSI Athena vocabularies (FR-CDM1, ADR-005). vocab_refresh tests a new release
+      from vocab_next (var vocab_schema, FR-AF3).
+    schema: "{{ var('vocab_schema', 'vocab') }}"
     tables:
       - name: concept
       - name: concept_relationship

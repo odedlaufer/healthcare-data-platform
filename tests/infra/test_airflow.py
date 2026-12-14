@@ -83,7 +83,7 @@ def test_wrong_password_is_rejected() -> None:
 def test_dags_import_without_errors(token: str) -> None:
     assert _request("/api/v2/importErrors", token=token)["total_entries"] == 0
     dag_ids = {dag["dag_id"] for dag in _request("/api/v2/dags", token=token)["dags"]}
-    assert {SMOKE_DAG, WORKER_DAG, INGEST_DAG, OMOP_DAG, "audit_load"} <= dag_ids
+    assert {SMOKE_DAG, WORKER_DAG, INGEST_DAG, OMOP_DAG, "audit_load", "vocab_refresh"} <= dag_ids
 
 
 def test_fhir_ingest_runs_each_source_in_order(token: str) -> None:
@@ -100,6 +100,28 @@ def test_mpi_deid_omop_runs_its_steps_in_order(token: str) -> None:
     downstream = {task["task_id"]: set(task["downstream_task_ids"]) for task in tasks}
     assert set(downstream) == set(OMOP_CHAIN)
     for task, after in zip(OMOP_CHAIN, (*OMOP_CHAIN[1:], None), strict=True):
+        assert downstream[task] == ({after} if after else set()), task
+
+
+VOCAB_CHAIN = (
+    "load_next",
+    "validate",
+    "prepare",
+    "test_build",
+    "dqd_next",
+    "compare",
+    "switch",
+    "cdm_build",
+    "cleanup",
+)
+
+
+def test_vocab_refresh_switches_only_after_testing(token: str) -> None:
+    """FR-AF3: load beside, validate, test-build, DQD, compare, and only then switch."""
+    tasks = _request("/api/v2/dags/vocab_refresh/tasks", token=token)["tasks"]
+    downstream = {task["task_id"]: set(task["downstream_task_ids"]) for task in tasks}
+    assert set(downstream) == set(VOCAB_CHAIN)
+    for task, after in zip(VOCAB_CHAIN, (*VOCAB_CHAIN[1:], None), strict=True):
         assert downstream[task] == ({after} if after else set()), task
 
 

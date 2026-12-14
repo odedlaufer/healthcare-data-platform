@@ -57,6 +57,8 @@ x-airflow: &airflow
     - ./ohdsi:/opt/hdp/ohdsi:ro
     - ./audit:/opt/hdp/audit:ro
     - ./data/ohdsi:/opt/hdp/data/ohdsi:ro
+    # Athena releases, for the vocab_refresh DAG (FR-AF3).
+    - ./data/vocab:/opt/hdp/data/vocab:ro
   depends_on:
     postgres:
       condition: service_healthy
