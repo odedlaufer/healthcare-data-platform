@@ -253,3 +253,23 @@ def test_vocab_refresh_schemas_are_the_engineers_alone(conn: Conn) -> None:
         for schema in REFRESH_SCHEMAS:
             usage = "SELECT has_schema_privilege(%s, %s, 'USAGE')"
             assert not _scalar(conn, usage, (role, schema)), (role, schema)
+
+
+@pytest.mark.parametrize(
+    ("role", "privilege", "allowed"),
+    [
+        ("steward", "INSERT", True),
+        ("steward", "SELECT", True),
+        ("steward", "UPDATE", False),
+        ("steward", "DELETE", False),
+        ("audit_viewer", "SELECT", True),
+        ("analyst", "SELECT", False),
+        ("researcher", "SELECT", False),
+    ],
+)
+def test_reidentifications_are_recorded_by_the_steward_and_never_changed(
+    conn: Conn, role: str, privilege: str, allowed: bool
+) -> None:
+    """Runbook, migration 034: the record of re-identifications is append-only."""
+    query = "SELECT has_table_privilege(%s, 'audit.reidentification', %s)"
+    assert _scalar(conn, query, (role, privilege)) is allowed

@@ -298,4 +298,17 @@ dqd-report: ## Write the DQD sample report for the docs site (docs/dqd-report.md
 docs-site: ## Build the docs site into _site, as docs.yml publishes it (dbt docs too after: uv run python -m hdp_env.dbt_runner docs generate --static)
 	uv run --with markdown python -m docsite.build _site
 
+rotate-secret: ## SEC-1: replace one secret in .env with a new value (NAME=<variable>); then restart what uses it, see docs/runbook.md
+	@test -n "$(NAME)" || (echo "usage: make rotate-secret NAME=<variable in .env>" && exit 1)
+	@grep -q '^$(NAME)=' .env || (echo "$(NAME) is not in .env" && exit 1)
+	@case "$(NAME)" in OPENMETADATA_JWT_*) echo "the token key pair is replaced as a pair: see docs/runbook.md" && exit 1;; esac
+	@sed -i.bak '/^$(NAME)=/d' .env && rm -f .env.bak && chmod 600 .env
+	@sh governance/create_secrets.sh
+
+rotate-deid-key: ## SEC-1: new de-identification key, then rebuild everything keyed by it (CONFIRM=yes; every pseudonym and date shift changes, see docs/runbook.md)
+	@test "$(CONFIRM)" = yes || (echo "every pseudonym, record key and date shift will change: run with CONFIRM=yes" && exit 1)
+	$(MAKE) rotate-secret NAME=DEID_HMAC_KEY
+	@if [ -n "$$($(COMPOSE) ps -q airflow-scheduler 2>/dev/null)" ]; then $(COMPOSE) up -d --force-recreate --wait $(AIRFLOW_SERVICES); fi
+	$(MAKE) deid-build deid-notes deid-scan cdm-build cdm-gate
+
 check: lint typecheck test ## Run all checks (same as CI)

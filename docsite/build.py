@@ -52,6 +52,12 @@ REFERENCE = (
         "the checks that failed.",
     ),
     Document(
+        DOCS / "runbook.md",
+        "Runbook",
+        "Rotating keys and passwords, re-identifying on legal request, rebuilding the CDM, "
+        "replaying the ADT feed, and what to do when a gate fails.",
+    ),
+    Document(
         DOCS / "fault-injection.md",
         "Fault injection",
         "Five faults injected into the running platform, and what it did with each.",
