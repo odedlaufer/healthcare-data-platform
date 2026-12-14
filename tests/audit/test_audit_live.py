@@ -36,6 +36,15 @@ def analyst_login() -> Iterator[str]:
             conn.execute(psycopg.sql.SQL("DROP ROLE {}").format(psycopg.sql.Identifier(name)))
 
 
+def _acknowledge(conn: psycopg.Connection[tuple[object, ...]], column: str, value: str) -> None:
+    """Acknowledge the alerts a test raised on purpose, so the open count stays meaningful."""
+    query = (
+        "UPDATE audit.alerts a SET acknowledged_at = now() FROM audit.events e"
+        " WHERE e.event_id = a.event_id AND a.acknowledged_at IS NULL AND e.{} = %s"
+    )
+    conn.execute(psycopg.sql.SQL(query).format(psycopg.sql.Identifier(column)), (value,))
+
+
 def _alerts_for(user: str, attempts: int = 10) -> list[tuple[str, str]]:
     """Load the log until the user's alerts appear (the log is written asynchronously)."""
     with psycopg.connect(warehouse_dsn(), autocommit=True) as conn:
@@ -47,6 +56,7 @@ def _alerts_for(user: str, attempts: int = 10) -> list[tuple[str, str]]:
                 (user,),
             ).fetchall()
             if rows:
+                _acknowledge(conn, "user_name", user)
                 return [(str(r[0]), str(r[1])) for r in rows]
             time.sleep(1)
     return []
@@ -77,6 +87,7 @@ def test_a_read_of_raw_phi_from_an_unknown_client_is_alerted() -> None:
                 (marker,),
             ).fetchone()
             if row:
+                _acknowledge(conn, "application_name", marker)
                 break
             time.sleep(1)
     assert row == ("identified_access_outside_pipeline",)

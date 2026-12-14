@@ -93,10 +93,10 @@ def test_question_names_are_unique() -> None:
 ALLOWED = {
     "census": {"census.census_by_unit", "census.census_by_hour"},
     "marts": {
-        "marts.researcher_readmissions_by_month",
+        "marts.researcher_readmissions_by_year",
         "marts.researcher_length_of_stay",
         "marts.researcher_diabetes_hba1c",
-        "marts.researcher_ed_visits_by_month",
+        "marts.researcher_ed_visits_by_hour",
     },
     "ops": {
         "ops.dqd_run",
@@ -118,3 +118,30 @@ def test_each_dashboard_reads_only_what_its_role_may(board: provision.Board) -> 
             )
         )
         assert tables <= ALLOWED[board.source.schema], question.name
+
+
+def test_a_refused_login_just_after_a_restart_is_tried_again() -> None:
+    answers = iter([401, 401, 200])
+    sleeps: list[float] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/session/properties":
+            return httpx.Response(200, json={"has-user-setup": True})
+        status = next(answers)
+        return httpx.Response(status, json={"id": "session"} if status == 200 else {})
+
+    client = httpx.Client(base_url="http://metabase", transport=httpx.MockTransport(handle))
+    provision.log_in(client, "admin-pw", sleep=sleeps.append)
+    assert client.headers["X-Metabase-Session"] == "session"
+    assert sleeps == [provision.LOGIN_RETRY_SECONDS] * 2
+
+
+def test_a_login_that_keeps_failing_still_fails() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/session/properties":
+            return httpx.Response(200, json={"has-user-setup": True})
+        return httpx.Response(401, json={})
+
+    client = httpx.Client(base_url="http://metabase", transport=httpx.MockTransport(handle))
+    with pytest.raises(httpx.HTTPStatusError):
+        provision.log_in(client, "wrong", sleep=lambda _: None)

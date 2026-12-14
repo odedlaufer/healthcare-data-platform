@@ -95,10 +95,10 @@ def test_the_project_parses(monkeypatch: pytest.MonkeyPatch) -> None:
         assert models[name]["config"]["materialized"] == "table"
         assert not models[name]["config"]["grants"]
     for name in (
-        "researcher_readmissions_by_month",
+        "researcher_readmissions_by_year",
         "researcher_length_of_stay",
         "researcher_diabetes_hba1c",
-        "researcher_ed_visits_by_month",
+        "researcher_ed_visits_by_hour",
     ):
         assert models[name]["schema"] == "marts"
         assert models[name]["config"]["materialized"] == "view"
