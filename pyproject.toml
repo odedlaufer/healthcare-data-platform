@@ -75,7 +75,7 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config"
-markers = ["integration: needs the running Postgres (docker compose --profile core up)", "airflow: needs the running Airflow (make airflow-up)", "fhir: needs the running HAPI FHIR server (make fhir-up)", "golden: needs the scratch golden database (make test-golden)", "adt: needs RabbitMQ and the MLLP listener (make adt-up)", "metabase: needs the running Metabase (make metabase-up)", "catalog: needs the running OpenMetadata, synced (make catalog-up catalog-sync)"]
+markers = ["integration: needs the running Postgres (docker compose --profile core up)", "airflow: needs the running Airflow (make airflow-up)", "fhir: needs the running HAPI FHIR server (make fhir-up)", "golden: needs the scratch golden database (make test-golden)", "adt: needs RabbitMQ and the MLLP listener (make adt-up)", "metabase: needs the running Metabase (make metabase-up)", "catalog: needs the running OpenMetadata, synced (make catalog-up catalog-sync)", "pipeline: asserts the CI pipeline run (make ci-pipeline, CI only)"]
 
 [dependency-groups]
 dev = [
