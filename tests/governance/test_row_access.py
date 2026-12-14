@@ -40,6 +40,14 @@ def _as(conn: Conn, role: LiteralString, query: LiteralString) -> list[tuple[Any
     return rows
 
 
+def test_a_restricted_analyst_is_an_analyst(conn: Conn) -> None:
+    """Migration 033: the membership survives a rollback and re-apply of every migration."""
+    member = conn.execute(
+        "SELECT pg_has_role('analyst_hospital_a', 'analyst', 'MEMBER')"
+    ).fetchone()
+    assert member == (True,)
+
+
 def test_a_restricted_analyst_sees_only_its_sources_rows(conn: Conn) -> None:
     assert _as(conn, "analyst_hospital_a", "SELECT DISTINCT source FROM deid.encounter") in (
         [("hospital_a",)],
