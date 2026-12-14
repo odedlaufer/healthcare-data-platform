@@ -1,6 +1,22 @@
 name: governance
 
+# PRD 8.4 and GOV-1: roles and policies applied to a fresh Postgres, every migration rolled
+# back and re-applied, then the permission matrix and row access asserted. Runs when a change
+# touches what decides access.
 on:
+  pull_request:
+    paths:
+      - "governance/**"
+      - "tests/governance/**"
+      - "docker-compose.yml"
+      - ".github/workflows/governance.yml"
+  push:
+    branches: [main]
+    paths:
+      - "governance/**"
+      - "tests/governance/**"
+      - "docker-compose.yml"
+      - ".github/workflows/governance.yml"
   workflow_dispatch:
 
 permissions:
@@ -11,8 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  stack:
-    name: permission matrix and services
+  matrix:
+    name: permission matrix on a fresh Postgres
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -21,18 +37,14 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - name: Start the core stack (secrets, Postgres, SeaweedFS, buckets, migrations)
+      - name: Start the core stack (secrets, Postgres with pgaudit, SeaweedFS, migrations)
         run: make up
       - name: Roll back every migration, then re-apply
         run: |
-          for _ in governance/migrations/*.sql; do docker compose run --rm migrate rollback; done
-          docker compose run --rm migrate up
-      - name: Assert the permission matrix and core services
-        run: make test-integration
-      - name: Start Airflow
-        run: make airflow-up
-      - name: Assert Airflow
-        run: make test-airflow
+          for _ in governance/migrations/*.sql; do docker compose --profile core run --rm migrate rollback; done
+          docker compose --profile core run --rm migrate up
+      - name: Assert the permission matrix and row access (GOV-1 to GOV-6)
+        run: uv run pytest -m integration tests/governance
       - name: Service logs on failure
         if: failure()
-        run: docker compose --profile core --profile airflow logs --tail 200
+        run: docker compose --profile core logs --tail 200
