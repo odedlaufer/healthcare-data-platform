@@ -41,13 +41,21 @@ already runs Postgres, Airflow, HAPI FHIR and Metabase (PRD risk: RAM).
   they describe, and a unit test checks that every resource type reaches the de-identified
   zone. OpenMetadata's own Airflow connector was not used: it reads Airflow's metadata
   database, whose schema follows the Airflow version, and the API is the stable contract.
+- **Tags** (GOV-8): every column gets PII.Sensitive or PII.NonSensitive, and identifiers
+  PHI.Direct or PHI.Quasi (a PHI classification of the platform's own). Since no row is read,
+  OpenMetadata's sampling classifier cannot run; `catalog.classify` applies rules on column
+  names in the context of their zone: an identifier is Direct where the zone holds it as
+  received (raw_phi, mpi, truth, census) and Quasi elsewhere. The tags are automated
+  suggestions; the steward confirms or corrects them in OpenMetadata, and a reviewed tag is
+  never changed by a later sync.
 - **Room**: `make catalog-up` stops HAPI FHIR and Metabase. Postgres and Airflow stay up.
 
 ## Consequences
 
-- Profiling and sample data, which would read rows, are not part of the ingestion. Any later
-  use of them (for example, automatic PII classification, GOV-8) needs its own role with its
-  own reach, decided then.
+- Profiling and sample data, which would read rows, are not part of the ingestion. Tag rules
+  read names, not values, so a column whose name hides what it holds is caught only by the
+  steward's review; the PHI leak scan (DQ-08) still checks the values of the de-identified
+  zone on every run.
 - An OpenMetadata upgrade migrates `openmetadata_db` (the `openmetadata-migrate` service runs
   before every start); back the database up first.
 - `make down` stops the catalog too; its database lives in the platform's Postgres volume.
