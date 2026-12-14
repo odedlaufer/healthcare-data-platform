@@ -138,12 +138,12 @@ BOARDS = (
         RESEARCH,
         (
             Question(
-                "30-day readmission rate by month",
-                "SELECT discharge_month, source, readmission_rate"
-                " FROM marts.researcher_readmissions_by_month"
-                " WHERE readmission_rate IS NOT NULL ORDER BY discharge_month, source",
-                "line",
-                _bar(["discharge_month", "source"], ["readmission_rate"]),
+                "30-day readmission rate by year",
+                "SELECT discharge_year::text AS discharge_year, source, readmission_rate"
+                " FROM marts.researcher_readmissions_by_year"
+                " WHERE readmission_rate IS NOT NULL ORDER BY discharge_year, source",
+                "bar",
+                _bar(["discharge_year", "source"], ["readmission_rate"]),
                 0,
                 0,
                 16,
@@ -162,12 +162,11 @@ BOARDS = (
             ),
             Question(
                 "Mean length of stay by condition group (days)",
-                "SELECT condition_group, unit, sum(stays) AS stays,"
-                " round(sum(stays * los_days_mean) / sum(stays), 2) AS mean_days"
+                "SELECT condition_group, unit, stays, los_days_mean"
                 " FROM marts.researcher_length_of_stay WHERE stays IS NOT NULL"
-                " GROUP BY condition_group, unit ORDER BY mean_days DESC",
+                " ORDER BY los_days_mean DESC",
                 "bar",
-                _bar(["condition_group", "unit"], ["mean_days"]),
+                _bar(["condition_group", "unit"], ["los_days_mean"]),
                 7,
                 0,
                 12,
@@ -175,9 +174,8 @@ BOARDS = (
             ),
             Question(
                 "Emergency arrivals by hour of day",
-                "SELECT arrival_hour, source, sum(visits) AS visits"
-                " FROM marts.researcher_ed_visits_by_month WHERE visits IS NOT NULL"
-                " GROUP BY arrival_hour, source ORDER BY arrival_hour",
+                "SELECT arrival_hour, source, visits FROM marts.researcher_ed_visits_by_hour"
+                " WHERE visits IS NOT NULL ORDER BY arrival_hour, source",
                 "bar",
                 _bar(["arrival_hour", "source"], ["visits"]),
                 7,
@@ -343,8 +341,17 @@ def wait_until_ready(
         waited += poll
 
 
-def log_in(client: httpx.Client, password: str) -> None:
-    """Create the admin on first start, then log in; the session goes on every request."""
+LOGIN_ATTEMPTS = 12
+LOGIN_RETRY_SECONDS = 5.0
+
+
+def log_in(
+    client: httpx.Client, password: str, sleep: Callable[[float], None] = time.sleep
+) -> None:
+    """Create the admin on first start, then log in; the session goes on every request.
+
+    Just after Metabase (re)starts it can answer its health check and still refuse a correct
+    login for a while, so a 401 or a 5xx is retried for up to a minute."""
     properties = client.get("/api/session/properties").json()
     if not properties.get("has-user-setup"):
         client.post(
@@ -360,7 +367,13 @@ def log_in(client: httpx.Client, password: str) -> None:
                 "prefs": {"site_name": "Healthcare Data Platform", "allow_tracking": False},
             },
         ).raise_for_status()
-    response = client.post("/api/session", json={"username": ADMIN_EMAIL, "password": password})
+    for attempt in range(1, LOGIN_ATTEMPTS + 1):
+        response = client.post("/api/session", json={"username": ADMIN_EMAIL, "password": password})
+        if response.status_code == 200 or attempt == LOGIN_ATTEMPTS:
+            break
+        if response.status_code != 401 and response.status_code < 500:
+            break
+        sleep(LOGIN_RETRY_SECONDS)
     response.raise_for_status()
     client.headers["X-Metabase-Session"] = response.json()["id"]
 
