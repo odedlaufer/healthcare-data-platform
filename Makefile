@@ -249,7 +249,7 @@ format: ## Auto-fix lint issues and format (ruff)
 	uv run ruff format .
 
 typecheck: ## Type-check (mypy strict)
-	uv run mypy $(PACKAGES) tests ohdsi chaos
+	uv run mypy $(PACKAGES) tests ohdsi chaos docsite
 
 typecheck-ty: ## Type-check with ty (informational, alongside mypy until it matches strict mode)
 	uv run ty check
@@ -291,5 +291,11 @@ ci-pipeline: ## CI only (PRD 8.4, pipeline.yml): 200 Synthea patients through in
 	uv run python -m deid.scan --gate --schemas deid
 	$(MAKE) cdm-build deid-scan
 	uv run pytest -m pipeline
+
+dqd-report: ## Write the DQD sample report for the docs site (docs/dqd-report.md) from the last make cdm-dqd
+	uv run python -m ohdsi.dqd_report
+
+docs-site: ## Build the docs site into _site, as docs.yml publishes it (dbt docs too after: uv run python -m hdp_env.dbt_runner docs generate --static)
+	uv run --with markdown python -m docsite.build _site
 
 check: lint typecheck test ## Run all checks (same as CI)

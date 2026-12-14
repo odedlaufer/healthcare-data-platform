@@ -1,0 +1,56 @@
+name: docs
+
+# PRD 8.4: on each merge to main, publish the dbt docs, the mapping specification, the DQD
+# sample report, the fault-injection results and the ADRs to GitHub Pages (docsite.build).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dbt/**"
+      - "docs/**"
+      - "docsite/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Start Postgres with the migrations (dbt reads the schemas it documents)
+        run: make up
+      - name: dbt docs, as one static page
+        run: uv run python -m hdp_env.dbt_runner docs generate --static
+      - name: The site
+        run: uv run --with markdown python -m docsite.build _site
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    name: publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
