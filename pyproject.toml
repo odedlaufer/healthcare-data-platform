@@ -44,7 +44,7 @@ python-version = "3.12"
 # The folders `make typecheck` gives mypy. ty runs alongside mypy (`make typecheck-ty`) and is
 # not part of `make check` until it matches mypy's strict mode.
 [tool.ty.src]
-include = ["sources", "ingest", "mpi", "deid", "adt", "metabase", "audit", "catalog", "hdp_env", "tests", "ohdsi", "chaos"]
+include = ["sources", "ingest", "mpi", "deid", "adt", "metabase", "audit", "catalog", "hdp_env", "tests", "ohdsi", "chaos", "docsite"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -59,6 +59,11 @@ ignore_missing_imports = true
 # Presidio and spaCy are typed loosely, if at all: the scrubber is checked by its tests.
 [[tool.mypy.overrides]]
 module = ["presidio_analyzer", "presidio_analyzer.*", "presidio_anonymizer", "presidio_anonymizer.*"]
+ignore_missing_imports = true
+
+# Markdown renders the docs site, added only for that step (docs.yml: uv run --with markdown).
+[[tool.mypy.overrides]]
+module = ["markdown", "markdown.*"]
 ignore_missing_imports = true
 
 # OpenMetadata's ingestion package lives only in its own image (catalog-ingest, ADR-016).

@@ -45,3 +45,5 @@ ohdsi/output/
 .idea/
 .vscode/
 .DS_Store
+# The docs site, built by make docs-site and docs.yml
+_site/
