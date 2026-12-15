@@ -135,7 +135,7 @@ CHECKS = (
         f"{GITHUB}/tree/main/tests/golden",
     ),
     (
-        "Seventeen architecture decision records: what was chosen, what was not, and why.",
+        "Nineteen architecture decision records: what was chosen, what was not, and why.",
         "#decisions",
     ),
 )

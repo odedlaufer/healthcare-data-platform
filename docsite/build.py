@@ -26,8 +26,8 @@ DOCS = Path("docs")
 DBT_DOCS = Path("dbt/target/static_index.html")
 REPO = "https://github.com/odedlaufer/healthcare-data-platform"
 FONTS = (
-    "https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600"
-    "&family=Source+Serif+4:opsz,wght@8..60,600&display=swap"
+    "https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600"
+    "&family=Lora:wght@600&display=swap"
 )
 
 
@@ -50,6 +50,12 @@ REFERENCE = (
         "Data quality report",
         "The last OHDSI Data Quality Dashboard run on the CDM, by category and table, with "
         "the checks that failed.",
+    ),
+    Document(
+        DOCS / "requirements.md",
+        "Requirements",
+        "Every requirement of the product brief, where it is built and tested, and the few "
+        "deferred, with what stands in for them.",
     ),
     Document(
         DOCS / "runbook.md",
@@ -78,7 +84,7 @@ STYLE = """
 :root {
   --ink: #14213d; --text: #2b3443; --muted: #5e6878; --rule: #dce1e8; --surface: #f5f7fa;
   --identified: #a23b3b; --identified-tint: #f7ecec; --deid: #1f7a6b; --deid-tint: #e8f3f1;
-  --serif: "Source Serif 4", Georgia, serif; --sans: "Public Sans", system-ui, sans-serif;
+  --serif: "Lora", Georgia, serif; --sans: "Fira Sans", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -113,7 +119,7 @@ dl.docs { display: grid; grid-template-columns: minmax(12rem, 16rem) 1fr; gap: 0
           margin: 1rem 0; }
 dl.docs dt { font-weight: 600; } dl.docs dd { margin: 0; color: var(--muted); }
 table.adrs td:first-child { white-space: nowrap; color: var(--muted); width: 6rem; }
-.hero { padding: 1rem 0 0; }
+.hero { padding: 1rem 0 0; } .nowrap { white-space: nowrap; }
 .hero h1 { font-size: 3.2rem; max-width: 24ch; }
 .hero .lede { font-size: 1.25rem; max-width: 62ch; }
 .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 1.75rem 0 0; }
@@ -290,7 +296,8 @@ def index(documents: list[tuple[Document, str]], adrs: list[tuple[str, str]], db
     )
     stack = "".join(f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in STACK)
     body = (
-        '<main><div class="hero"><h1>Hospital records in, research-ready data out</h1>'
+        '<main><div class="hero"><h1>Hospital records in, '
+        '<span class="nowrap">research-ready</span> data out</h1>'
         '<p class="lede">A data platform that takes patient records from hospital systems to '
         "the OMOP Common Data Model used in health research: it matches each patient across "
         "sources, removes what identifies them, and proves every step with audit, lineage "

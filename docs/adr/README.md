@@ -19,3 +19,5 @@
 | [ADR-015](ADR-015-row-access-and-masking.md) | Row-level security by source, and masking views for the de-identified person | Accepted |
 | [ADR-016](ADR-016-catalog-deployment.md) | OpenMetadata on the platform's Postgres, with one-off ingestion runs | Accepted |
 | [ADR-017](ADR-017-vocab-refresh.md) | A new vocabulary release is tested beside the live one, then switched | Accepted |
+| [ADR-018](ADR-018-scale-test-deferred.md) | The 100,000-patient scale test is deferred; its cost is projected from measured runs | Accepted |
+| [ADR-019](ADR-019-launch-deferrals.md) | What the launch defers | Accepted |
