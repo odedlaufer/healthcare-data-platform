@@ -1,5 +1,5 @@
 <svg viewBox="0 0 1100 340" role="img" aria-labelledby="path-title path-desc"
-     xmlns="http://www.w3.org/2000/svg" font-family="Public Sans, system-ui, sans-serif">
+     xmlns="http://www.w3.org/2000/svg" font-family="Fira Sans, system-ui, sans-serif">
   <title id="path-title">How data moves through the platform</title>
   <desc id="path-desc">Three sources land in object storage, are flattened into the raw zone and
   linked by the patient index, all identified. De-identification crosses into pseudonymous
@@ -30,22 +30,28 @@
       <rect x="16" y="174" width="128" height="40" rx="3" fill="#fff" stroke="#a23b3b"/>
       <text x="80" y="199" text-anchor="middle">MIMIC-IV demo</text>
     </g>
-    <rect x="180" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b"/>
+    <rect x="180" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b">
+      <animate attributeName="fill" values="#fff;#fff;#f6dede;#f6dede;#fff;#fff" keyTimes="0;0.032;0.044;0.154;0.166;1" begin="0.6s" dur="6.0s" fill="freeze"/></rect>
     <text x="242" y="134" text-anchor="middle">Landing zone</text>
     <text x="242" y="153" text-anchor="middle" font-size="12" fill="#5e6878">exports as sent</text>
-    <rect x="336" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b"/>
+    <rect x="336" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b">
+      <animate attributeName="fill" values="#fff;#fff;#f6dede;#f6dede;#fff;#fff" keyTimes="0;0.200;0.212;0.322;0.334;1" begin="0.6s" dur="6.0s" fill="freeze"/></rect>
     <text x="398" y="134" text-anchor="middle">Raw zone</text>
     <text x="398" y="153" text-anchor="middle" font-size="12" fill="#5e6878">typed, accounted</text>
-    <rect x="492" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b"/>
+    <rect x="492" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#a23b3b">
+      <animate attributeName="fill" values="#fff;#fff;#f6dede;#f6dede;#fff;#fff" keyTimes="0;0.369;0.381;0.490;0.502;1" begin="0.6s" dur="6.0s" fill="freeze"/></rect>
     <text x="554" y="134" text-anchor="middle">Patient index</text>
     <text x="554" y="153" text-anchor="middle" font-size="12" fill="#5e6878">one person, linked</text>
-    <rect x="668" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#1f7a6b"/>
+    <rect x="668" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#1f7a6b">
+      <animate attributeName="fill" values="#fff;#fff;#d3ebe6;#d3ebe6;#fff;#fff" keyTimes="0;0.558;0.570;0.680;0.692;1" begin="0.6s" dur="6.0s" fill="freeze"/></rect>
     <text x="730" y="134" text-anchor="middle">De-identified</text>
     <text x="730" y="153" text-anchor="middle" font-size="12" fill="#5e6878">pseudonymous</text>
-    <rect x="820" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#1f7a6b"/>
+    <rect x="820" y="110" width="124" height="56" rx="3" fill="#fff" stroke="#1f7a6b">
+      <animate attributeName="fill" values="#fff;#fff;#d3ebe6;#d3ebe6;#fff;#fff" keyTimes="0;0.722;0.734;0.844;0.856;1" begin="0.6s" dur="6.0s" fill="freeze"/></rect>
     <text x="882" y="134" text-anchor="middle">OMOP CDM 5.4</text>
     <text x="882" y="153" text-anchor="middle" font-size="12" fill="#5e6878">dbt, vocabularies</text>
-    <rect x="972" y="110" width="112" height="56" rx="3" fill="#fff" stroke="#1f7a6b"/>
+    <rect x="972" y="110" width="112" height="56" rx="3" fill="#fff" stroke="#1f7a6b">
+      <animate attributeName="fill" values="#fff;#fff;#d3ebe6;#d3ebe6" keyTimes="0;0.886;0.898;1" begin="0.6s" dur="6.0s" fill="freeze"/></rect>
     <text x="1028" y="134" text-anchor="middle">Marts</text>
     <text x="1028" y="153" text-anchor="middle" font-size="12" fill="#5e6878">dashboards</text>
   </g>

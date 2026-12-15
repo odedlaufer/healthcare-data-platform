@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-PACKAGES := sources ingest mpi deid adt metabase audit catalog hdp_env
+PACKAGES := sources ingest mpi deid adt metabase audit catalog portal hdp_env
 COMPOSE := docker compose --profile core --profile airflow --profile fhir --profile adt --profile metabase --profile openmetadata
 VOCAB_DIR ?= data/vocab/v5.0_2026-12-09
 # Laptop scale (ADR-007); the PRD full scale is SYNTHEA_POPULATION=10000.
@@ -35,6 +35,11 @@ ADT_SEED ?= 20261213
 # Simulated seconds per real second: a simulated day every 10 s.
 ADT_SPEED ?= 8640
 ADT_REPLAY_LIMIT ?=
+# make demo: a small platform from empty, as in CI (PRD 8.4), with 90 days of ADT at a
+# simulated day every 2 s.
+DEMO_POPULATION ?= 200
+DEMO_ADT_DAYS ?= 90
+DEMO_ADT_SPEED ?= 43200
 # SHA-256 of the release's SHA256SUMS.txt, pinned when the release was adopted.
 MIMIC_SUMS_SHA256 ?= 582688e274af7523f4db1cdebcd88395628a0256084bc0cc20b14884a418b69c
 # As many unique patients as Clinic B samples from Hospital A (ADR-007), rounded up.
@@ -43,7 +48,7 @@ AIRFLOW_SERVICES := airflow-apiserver airflow-scheduler airflow-dag-processor ai
 export HOST_UID ?= $(shell id -u)
 export AIRFLOW_UID ?= $(HOST_UID)
 
-.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate vocab-refresh vocab-rollback ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up catalog-up catalog-sync chaos audit-load down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase test-catalog check
+.PHONY: help install secrets up airflow-up airflow-requirements fhir-up synthea fhir-load fhir-reset hospital-a clinic-b plant-phi mimic fhir-export fhir-flatten fhir-validate mimic-validate mimic-flatten clinic-b-land clinic-b-load mpi-standardise mpi-match mpi-score mpi-sweep deid-build deid-notes deid-scan cdm-build cdm-gate vocab-refresh vocab-rollback ohdsi-image cdm-dqd cdm-achilles adt-generate adt-up adt-replay adt-reset adt-score metabase-up catalog-up catalog-sync chaos audit-load demo portal down migrate psql vocab lint format typecheck typecheck-ty test test-integration test-golden test-airflow test-fhir test-adt test-metabase test-catalog check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -83,7 +88,7 @@ fhir-load: ## Load Synthea bundles into HAPI (FHIR_LOAD_LIMIT=N loads a sample)
 
 fhir-reset: ## Delete the HAPI database (Hospital A source data) for a clean rebuild
 	$(COMPOSE) rm -sf hapi hapi-db
-	docker volume rm -f hdp_hapi-pgdata
+	docker volume rm -f $${COMPOSE_PROJECT_NAME:-hdp}_hapi-pgdata
 
 hospital-a: synthea fhir-up ## Generate Hospital A, load it into HAPI, then delete the regenerable JSON
 	$(MAKE) fhir-load
@@ -310,5 +315,27 @@ rotate-deid-key: ## SEC-1: new de-identification key, then rebuild everything ke
 	$(MAKE) rotate-secret NAME=DEID_HMAC_KEY
 	@if [ -n "$$($(COMPOSE) ps -q airflow-scheduler 2>/dev/null)" ]; then $(COMPOSE) up -d --force-recreate --wait $(AIRFLOW_SERVICES); fi
 	$(MAKE) deid-build deid-notes deid-scan cdm-build cdm-gate
+
+portal: ## Build the platform portal from the warehouse (data/portal/index.html) and open it: zones, gates, tools
+	uv run python -m portal.build
+
+demo: up fhir-up ## A 200-patient platform from empty: sources, ingest, matching, de-id, CDM, census replay, dashboards, then the portal (about 40 min)
+	uv run python -m portal.demo check-empty
+	$(MAKE) hospital-a SYNTHEA_POPULATION=$(DEMO_POPULATION)
+	$(MAKE) clinic-b SYNTHEA_POPULATION=$(DEMO_POPULATION)
+	$(MAKE) fhir-export fhir-flatten clinic-b-land clinic-b-load
+	-$(MAKE) fhir-validate
+	$(MAKE) mpi-standardise mpi-match mpi-score
+	if uv run python -m portal.demo vocab-empty; then uv run python -m ohdsi.vocab.fixture tests/golden/vocabulary.json tests/pipeline/vocabulary.json; fi
+	$(MAKE) deid-build deid-notes
+	uv run python -m deid.scan --gate --schemas deid
+	$(MAKE) cdm-build deid-scan
+	$(MAKE) adt-generate ADT_DAYS=$(DEMO_ADT_DAYS)
+	$(MAKE) adt-up
+	$(MAKE) adt-replay ADT_SPEED=$(DEMO_ADT_SPEED)
+	sleep 10
+	-$(MAKE) adt-score
+	$(MAKE) metabase-up
+	$(MAKE) portal
 
 check: lint typecheck test ## Run all checks (same as CI)
